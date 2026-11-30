@@ -33,13 +33,13 @@ O backend associa registros por semelhança de nome e palavras-chave, identifica
 
 | Página | Papel na cadeia de conhecimento |
 | --- | --- |
-| Visão geral e REF. DOCS | Explorar a jornada, encontrar lacunas documentais, abrir processos relacionados e acompanhar embarques no globo. |
+| Visão geral e REF. DOCS | Explorar a jornada, acompanhar embarques no globo e abrir o Radar semanal. |
 | Chat Nexxus | Capturar conhecimento, anexar fontes, revisar procedimentos e consultar o acervo. |
 | Documentos | Revisar, aprovar, versionar e consultar PDFs; examinar o Fluxo As Is. |
 | Automação | Reunir e priorizar oportunidades por processo, etapa, esforço e impacto; examinar transações SAP, BigQuery e fichas técnicas. |
-| Embarques | Organizar documentos, resumos, checklist e proforma por embarque. |
+| Embarques | Organizar documentos, LIs, checklist e proforma; conferir CI e packing list nos processos JR 286. |
 | Custos | Acompanhar custos por processo e validar faturas de frete internacional. |
-| PGL | Relacionar processos do prestador, SLA, fontes, documentos e relatórios operacionais. |
+| PGL | Relacionar processos, SLA, fontes, relatórios operacionais e programação do CD. |
 | Budget | Examinar cenários, resultados e saídas do orçamento final para usuários autorizados. |
 | Configurações | Administrar áreas, perfis, workflow, instalação, notificações e diagnóstico. |
 

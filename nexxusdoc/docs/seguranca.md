@@ -12,6 +12,8 @@ Cadastros e assinaturas de acesso, chaves de publicação, configurações de co
 
 Também ficaram fora os índices e resumos de embarques, histórico de custos, tarifário, relatórios PGL e exportações operacionais de n8n localizadas na raiz do projeto. O código do motor de orçamento usa números fictícios nesta cópia; os valores de budget, forecast, volume e tarifas reais precisam ser configurados antes do uso.
 
+Na atualização de 30/11, também ficaram fora as planilhas de licença e programação do CD, os dados do Radar semanal, o estado dos fluxos de LI e as commercial invoices e packing lists dos processos JR 286. Só o código de leitura e as interfaces foram publicados.
+
 ## Substituições na cópia
 
 - E-mails corporativos viraram endereços `example.com`.

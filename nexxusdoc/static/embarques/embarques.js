@@ -39,7 +39,7 @@ const primeiroNome = n => { const p = String(n || '').trim().split(/\s+/); retur
 const S = {data: null, rows: [], view: 'lista', f: {...F0}, shown: 100, loading: false, poll: 0, animDone: false};
 const OPS = ['INLINE', 'PROMO', 'AMOSTRAS', 'ZELUS'];
 // Operações em tons sóbrios (só nas etiquetas da tabela)
-const OPC = {INLINE: '#2F5D8A', PROMO: '#8A6D3B', AMOSTRAS: '#3D7A5A', ZELUS: '#5E5A8C'};
+const OPC = {INLINE: '#2F5D8A', PROMO: '#8A6D3B', AMOSTRAS: '#3D7A5A', ZELUS: '#5E5A8C', 'JR 286': '#4F7A8C'};
 const animOn = () => !window.nexusAnim || window.nexusAnim.enabled();
 // Situação (23/11/2026, pedido do usuário: "Falta documento" e "Verificar" soavam fortes demais): cor pela gravidade;
 // pré-conferência só a partir de 2025 (antes = "Antes de 2025")
@@ -47,8 +47,8 @@ const SIT = {ok: ['Conferido', '#2E8B57'], verificar: ['Divergência', '#B9533F'
              incompleto: ['Em montagem', '#5B7C99'], sem_conferencia: ['Sem conferência', '#97A39D'], historico: ['Antes de 2025', '#B7C0BB']};
 const faltaDe = r => { const d = r.falta || ((r.conferencia || []).find(c => c.item === 'Documentos na pasta' && c.status !== 'ok') || {}).detalhe || ''; return /^Falta:/.test(d) ? d.replace(/^Falta:\s*/, 'falta ').replace(/\.$/, '') : ''; };
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const DOC = {bl: 'BL', awb: 'HAWB', tcci: 'TCCI', ci: 'Fatura', proforma: 'Proforma', pl: 'PL', checklist: 'Checklist', nf: 'NF', fci: 'FCI'};
-const DOC_ORDER = ['bl', 'awb', 'tcci', 'ci', 'proforma', 'pl', 'checklist', 'nf', 'fci'];
+const DOC = {bl: 'BL', awb: 'HAWB', tcci: 'TCCI', ci: 'Fatura', proforma: 'Proforma', pl: 'PL', checklist: 'Checklist', nf: 'NF', fci: 'FCI', resumo: 'Resumo JR'};
+const DOC_ORDER = ['bl', 'awb', 'tcci', 'ci', 'proforma', 'pl', 'resumo', 'checklist', 'nf', 'fci'];
 const E = s => esc(s == null ? '' : String(s));
 const nf = (v, c = 0) => v == null || Number.isNaN(+v) ? '-' : (+v).toLocaleString('pt-BR', {minimumFractionDigits: c, maximumFractionDigits: c});
 const usd = v => v == null ? '-' : 'US$ ' + nf(v, 2);
@@ -113,6 +113,20 @@ async function load() {
   S.loading = false; render();
   clearTimeout(S.poll);
   if (S.data.status && S.data.status.rodando) S.poll = setTimeout(() => { if (!root().classList.contains('hidden')) load(); }, 20000);
+  // JR 286 (26/11/2026): a pasta é lida em segundo plano (~30 s pelo Drive); a lista se atualiza sozinha até terminar,
+  // mesmo carregada na tela de abertura (antes a linha ficava vazia até recarregar a página)
+  agendaJr();
+}
+function agendaJr() {
+  clearTimeout(S.pollJr);
+  if (S.rows.some(r => r.jr && r.jr.s === 'lendo')) S.pollJr = setTimeout(atualizaJr, 6000);
+}
+async function atualizaJr() {  // só redesenha a lista; na planilha proforma ou com a busca em uso, só guarda os dados
+  let d; try { d = await api('/api/embarques'); } catch (e) { S.pollJr = setTimeout(atualizaJr, 15000); return; }
+  S.data = d; S.rows = d.processos || [];
+  const digitando = document.activeElement && root().contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (S.view !== 'proforma' && !digitando) render();
+  agendaJr();
 }
 function open() { if (!S.data) { root().innerHTML = '<div class="em-wrap"><div class="em-empty">Carregando…</div></div>'; load(); } else render(); }
 
@@ -221,7 +235,7 @@ function listHtml(rows) {
       <td><span class="em-op" style="--c:${OPC[r.op]}">${E(r.op)}</span><small>${E(r.modal || '-')}</small></td><td>${brd((r.criada || '').slice(0, 10))}${resp(r)}</td>
       <td title="${E([r.armador, r.navio].filter(Boolean).join(' · '))}">${E(r.armador || '-')}${r.navio ? `<small>${E(r.navio)}</small>` : ''}</td><td title="${E((r.origens || []).join(', '))}">${orig(r)}</td>
       <td class="n">${r.faturas ? nf(r.faturas) : '-'}${r.otr ? `<small class="em-otr" style="--c:${(OTRS[r.otr.s] || ['', '#97A39D'])[1]}" title="${E(otrTip(r.otr))}"><i></i>${E((OTRS[r.otr.s] || ['', '', r.otr.s])[2])}</small>` : ''}</td><td class="n">${r.qtd != null ? nf(r.qtd) : '-'}</td>${money ? `<td class="n">${r.valor_usd != null ? usd(r.valor_usd) : '-'}</td>` : ''}
-      <td><div class="em-docs">${docs(r)}</div></td><td>${pill(r.situacao)}${r.situacao === 'incompleto' && faltaDe(r) ? `<small class="em-falta">${E(faltaDe(r))}</small>` : ''}</td><td>${pgl(r)}</td></tr>`;
+      <td><div class="em-docs">${docs(r)}</div></td><td>${pill(r.situacao)}${r.situacao === 'incompleto' && faltaDe(r) ? `<small class="em-falta">${E(faltaDe(r))}</small>` : ''}${r.jr && r.jr.s === 'lendo' ? '<small class="em-falta">lendo os PDFs…</small>' : r.jr && r.jr.s === 'conferir' ? '<small class="em-falta">PDF a conferir</small>' : ''}</td><td>${pgl(r)}</td></tr>`;
     }).join('')}</tbody></table></div>
     <div class="em-more">${nf(Math.min(S.shown, rows.length))} de ${nf(rows.length)} processos${rows.length > S.shown ? ' <button type="button" class="secondary" id="em-more">Mostrar mais</button>' : ''}</div>`;
 }
@@ -265,8 +279,29 @@ const OTRR = {numero: ['Número diferente', '#C2453A'], outro_bl: ['No OTR em ou
   sem_pdf: ['No OTR sem PDF', '#C2453A'], pdf_nao_lido: ['PDF não lido: conferir', '#C2410C'], nao_lido: ['Número não lido no PDF', '#C2410C'],
   pdf_nome: ['PDF sem texto: conferir', '#C2410C'], pdf_extra: ['PDF não reconhecido', '#B7791F'], aviso: ['Aviso', '#B7791F'], pelo_numero: ['Confere pelo número', '#2E8B57'],
   aguardando: ['Aguardando número no OTR', '#B7791F'], ok: ['Confere', '#2E8B57']};
-function quadroOtr(q) {
-  if (!q.length) return '';
+/* Licença de importação (26/11/2026, pedido do usuário): relatório de LI da PGL por pedido Fisia das faturas do processo;
+   pedido fora do relatório vem da aba LIs da Ferramenta. De quando é cada relatório fica à vista (como no OTR). */
+function liHtml(li, id) {
+  if (!li) return '';
+  const it = li.itens || [];
+  const ok = s => /DEFERID/i.test(s || '') && !/INDEFERID/i.test(s || '');
+  const def = it.filter(x => ok(x.li_situacao)).length, pend = it.length - def;
+  const quando = Object.entries(li.relatorios || {}).filter(([, v]) => v).map(([u, v]) => `${u}: ${dtBr(v)}`).join(' · ');
+  const cor = s => ok(s) ? '#2E8B57' : /INDEFERID|CANCEL/i.test(s || '') ? '#B23A30' : '#B7791F';
+  return `<h3>Licença de importação · relatório da PGL</h3>
+    <div class="em-li-box">
+      ${it.length ? `<span class="em-otr-n"><b>${nf(it.length)}</b> item(ns) de pedido</span><span class="em-otr-n"><b>${nf(def)}</b> deferido(s)</span>${pend ? `<span class="em-otr-n"><b>${nf(pend)}</b> a acompanhar</span>` : ''}`
+        : `<p>${li.base_pronta ? `Nenhum pedido deste processo no relatório de LI (pedido(s) ${E(li.pedidos.slice(0, 8).join(', '))}${li.pedidos.length > 8 ? ` e mais ${li.pedidos.length - 8}` : ''}).` : 'A base do relatório de LI ainda está sendo montada; abra a ficha de novo em alguns minutos.'}</p>`}
+      <div class="em-li-quando">Relatório de LI da PGL recebido em ${E(quando || '-')}. Pedido que não está no relatório atual vem da aba LIs da Ferramenta (coluna Fonte).</div>
+      ${it.length ? `<a class="em-link em-otr-dl" href="#" data-emdl="/api/embarques/${encodeURIComponent(id)}/li/excel" data-nome="LI_processo.xlsx">Baixar a licença de importação deste processo (Excel)</a>` : ''}
+    </div>
+    ${it.length ? `<div class="em-table small em-li-tab"><table><thead><tr><th>Pedido Fisia</th><th>Item</th><th>Material</th><th>NCM</th><th>LI</th><th>Situação DECEX</th><th>Registro</th><th>Deferimento</th><th>Vencimento</th><th title="NCM do processo igual à NCM da LI">NCM processo = LI</th><th class="n">Qtd</th><th>Fonte</th></tr></thead><tbody>
+      ${it.map(x => `<tr><td>${E(x.po_fisia)}</td><td>${E(x.it_fisia || '-')}</td><td>${E(x.estilo || '-')}</td><td>${E(x.ncm || '-')}</td><td>${E(x.li || '-')}</td>
+        <td><span class="em-otr-r" style="--c:${cor(x.li_situacao)}"><i></i>${E(x.li_situacao || '-')}</span></td><td>${brd(x.li_registro)}</td><td>${brd(x.li_deferimento)}</td><td>${brd(x.li_vencimento)}</td>
+        <td>${x.ncm_proc_li === 'N' ? '<b class="bad">Não</b>' : x.ncm_proc_li === 'S' ? 'Sim' : '-'}</td><td class="n">${x.qtd != null ? nf(x.qtd) : '-'}</td><td>${E(String(x.fonte || '').replace('PGL ', 'PGL · '))}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}`;
+}
+function quadroOtr(q) {  if (!q.length) return '';
   const cnt = {}; q.forEach(x => { cnt[x.r] = (cnt[x.r] || 0) + 1; });
   const num = (v, d) => v == null ? '<span class="em-otr-vz">-</span>' : nf(v, d);
   const difQ = x => x.q_pdf != null && x.q_otr != null && Math.abs(x.q_pdf - x.q_otr) > .5;
@@ -412,6 +447,7 @@ async function ficha(id) {
   box.addEventListener('mousedown', e => { if (e.target === box) closeFicha(); });
   document.addEventListener('keydown', escClose, true);
   let d; try { d = await api('/api/embarques/' + encodeURIComponent(id)); } catch (e) { box.querySelector('.em-drawer').innerHTML = `<div class="em-empty">${E(e.message)}</div>`; return; }
+  if (d.jr) { fichaJr(box, d, id); return; }
   const r = d.resumo, money = d.valores;
   const fat = d.arquivos.flatMap(f => ((f.dados || {}).faturas || []));
   const uniq = [...new Map(fat.map(x => [x.fatura || Math.random(), x])).values()];
@@ -427,6 +463,7 @@ async function ficha(id) {
       ${fact(r.wfadim_fup ? 'WFADIM (do FUP da PGL)' : 'WFADIM', r.wfadim)}${fact('Ref. FISIA', r.ref)}${fact('Observação na pasta', r.obs)}${r.checklist ? fact('Checklist', `ID ${r.checklist.id || '-'}${r.checklist.revisado ? ' · ' + r.checklist.revisado : ''} · ${CK_ROT[ckEstado(r.checklist)] || ''}${r.checklist.itens_total ? ` (${r.checklist.itens_ok || 0} de ${r.checklist.itens_total} com OK)` : ''}`) : ''}</div>
     ${linhaPgl(d.pgl, money, r)}
     ${otrHtml(d.otr, d.otr_status, id)}
+    ${liHtml(d.li, id)}
     ${custoHtml(d.custo)}
     ${compare(r, uniq, prof, bl, money)}
     <h3>Pré-conferência</h3><ul class="em-checks">${(r.conferencia || []).map(c => `<li class="${c.status}"><span class="ic">${stIcon(c.status)}</span><div><b>${E(c.item === 'Documentos na pasta' && c.status !== 'ok' ? 'Documentos ainda não salvos na pasta' : c.item)}</b><small>${E(c.detalhe)}</small></div></li>`).join('') || (r.situacao === 'historico' ? '<li>Processo anterior a 2025: a pré-conferência vale para os processos de 2025 em diante.</li>' : '<li>Sem documentos lidos para conferir.</li>')}</ul>
@@ -447,6 +484,73 @@ async function ficha(id) {
   dr.querySelector('[data-custo]')?.addEventListener('click', e => { e.preventDefault(); const k = e.currentTarget.dataset.custo; closeFicha(); showPage('custos'); window.nexusCustos?.open(k); });
   dr.querySelector('[data-pf]')?.addEventListener('click', e => { e.preventDefault(); closeFicha(); S.pfPid = id; S.view = 'proforma'; render(); window.scrollTo(0, 0); });
 }
+/* Licenciado JR 286 (26/11/2026, pedido da Kawany): Invoice e Packing List em PDF convertidos para Excel e
+   conferidos com a planilha resumo da JR. PDF que não fechou na leitura nunca passa como conferido ("Conferir PDF"). */
+const JRR = {ok: ['Confere', '#2E8B57'], divergente: ['Divergente', '#B9533F'], conferir: ['Conferir PDF', '#C2410C'], falta: ['Falta documento', '#5B7C99']};
+function fichaJr(box, d, id) {
+  const j = d.jr, r = d.resumo || {}, t = j.totais || {}, cnt = j.contagem || {};
+  const fact = (l, v) => v != null && v !== '' ? `<div><small>${E(l)}</small><b>${E(v)}</b></div>` : '';
+  const lendo = j.status === 'lendo';
+  const msg = {ok: 'Todos os pedidos batem: Invoice, Packing List e planilha resumo da JR.',
+    divergente: 'Há pedido em que a Invoice, o Packing List e a planilha resumo não batem. Veja o motivo de cada linha no quadro.',
+    conferir: 'Algum PDF não pôde ser lido por completo (o total não fecha ou falta um campo). Confira esse PDF à mão: ele nunca passa como conferido.',
+    falta: 'Falta a Invoice, o Packing List ou a linha da planilha resumo de algum pedido.',
+    vazio: 'Nenhum PDF de Invoice ou Packing List foi achado na pasta.', lendo: 'Lendo os PDFs da pasta. A conferência aparece aqui em instantes.'}[j.status] || '';
+  const [lab, cor] = JRR[j.status] || (lendo ? ['Lendo os PDFs', '#97A39D'] : ['Sem conferência', '#97A39D']);
+  const num = (v, c = 0, bad) => v == null ? '<span class="em-otr-vz">-</span>' : `<span class="${bad ? 'bad' : ''}">${nf(v, c)}</span>`;
+  const q = j.quadro || [];
+  const dif = (a, b, tol) => a != null && b != null && Math.abs(a - b) > tol;
+  const tab = q.length ? `<div class="em-otr-q"><div class="em-otr-qh"><b>Conferência CI × Packing List × planilha resumo · ${nf(q.length)} linha(s)</b>
+      <span class="em-otr-fs"><button type="button" class="on" data-jrf="">Todas</button>${Object.keys(JRR).filter(k => cnt[k]).map(k => `<button type="button" data-jrf="${k}" style="--c:${JRR[k][1]}"><i></i>${E(JRR[k][0])} <small>${nf(cnt[k])}</small></button>`).join('')}</span></div>
+    <div class="em-table small em-otr-tab"><table><thead>
+      <tr><th rowspan="2">Resultado</th><th rowspan="2">Invoice</th><th rowspan="2">Pedido Fisia</th><th rowspan="2">Código Fisia</th><th colspan="3" class="grp">Quantidade</th><th colspan="2" class="grp">Valor (US$)</th><th colspan="2" class="grp">Caixas</th><th colspan="2" class="grp">Peso bruto (kg)</th></tr>
+      <tr><th class="n">CI</th><th class="n">PL</th><th class="n">Planilha</th><th class="n">CI</th><th class="n">Planilha</th><th class="n">CI</th><th class="n">PL</th><th class="n">CI</th><th class="n">PL</th></tr></thead><tbody>
+      ${q.map(x => { const [l, c] = JRR[x.r] || [x.r, '#97A39D']; const dq = dif(x.q_ci, x.q_pl, .5) || dif(x.q_ci, x.q_res, .5);
+        return `<tr data-r="${x.r}"><td class="em-otr-res"><span class="em-otr-r" style="--c:${c}"><i></i>${E(l)}</span>${x.obs ? `<small>${E(x.obs)}</small>` : ''}</td>
+          <td>${E(x.ordem)}</td><td>${E(x.pedido || '-')}</td><td title="${E(x.descricao || '')}">${E(x.sku || x.item || '-')}</td>
+          <td class="n">${num(x.q_ci, 0, dq)}</td><td class="n">${num(x.q_pl, 0, dq)}</td><td class="n">${num(x.q_res, 0, dq)}</td>
+          <td class="n">${num(x.v_ci, 2, dif(x.v_ci, x.v_res, .05))}</td><td class="n">${num(x.v_res, 2, dif(x.v_ci, x.v_res, .05))}</td>
+          <td class="n">${num(x.caixas_ci, 0, dif(x.caixas_ci, x.caixas_pl, .5))}</td><td class="n">${num(x.caixas_pl, 0, dif(x.caixas_ci, x.caixas_pl, .5))}</td>
+          <td class="n">${num(x.bruto_ci, 2, dif(x.bruto_ci, x.bruto_pl, .5))}</td><td class="n">${num(x.bruto_pl, 2, dif(x.bruto_ci, x.bruto_pl, .5))}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="em-otr-leg">Valor da CI comparado com o TOTAL ON CI da planilha (o preço da CI já inclui o handling). Peso líquido comparado com a aba de peso por pedido da planilha. O SAP fica com a equipe.</p></div>` : '';
+  const erros = (j.erros || []).length || (j.outros || []).length ? `<h3>Leitura a conferir</h3><ul class="em-checks">${(j.erros || []).map(e => `<li class="verificar"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 7v6M12 16.5v.5"/></svg></span><div><b>${E(e.arquivo)}</b><small>${E(e.erros.join('; '))}</small></div></li>`).join('')}${(j.outros || []).map(o => `<li class="verificar"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 7v6M12 16.5v.5"/></svg></span><div><b>${E(o.arquivo)}</b><small>${E(o.motivo)}</small></div></li>`).join('')}</ul>` : '';
+  box.querySelector('.em-drawer').classList.add('em-jr');
+  box.querySelector('.em-drawer').innerHTML = `<header><div><div class="eyebrow">JR 286 · INLINE</div><h2>${E(r.nome || '')}</h2><div>${pill(r.situacao)}</div></div>
+      <button class="em-x" type="button" aria-label="Fechar">×</button></header>
+    <div class="em-facts">${fact('Pedidos', t.pedidos != null ? nf(t.pedidos) : '')}${fact('Invoices', t.cis != null ? nf(t.cis) : '')}${fact('Packing Lists', t.pls != null ? nf(t.pls) : '')}
+      ${fact('Peças', t.pecas != null ? nf(t.pecas) : '')}${fact('Valor das CIs', t.valor != null ? usd(t.valor) : '')}${fact('Caixas', t.caixas != null ? nf(t.caixas) : '')}
+      ${fact('Peso bruto (CI)', t.peso_bruto != null ? nf(t.peso_bruto, 2) + ' kg' : '')}${fact('Peso líquido (CI)', t.peso_liquido != null ? nf(t.peso_liquido, 2) + ' kg' : '')}
+      ${fact('Pasta criada em', brd((r.criada || '').slice(0, 10)))}${fact('Origem', (r.origens || []).join(', '))}${fact('Planilha resumo', j.resumo ? `${j.resumo.arquivo} (aba ${j.resumo.aba})` : 'não achada na pasta')}</div>
+    <h3>CI × Packing List × planilha resumo</h3>
+    <div class="em-otr-box" style="--c:${cor}"><span class="em-pill" style="--c:${cor}">${E(lab)}</span>
+      ${q.length ? `<span class="em-otr-n"><b>${nf(cnt.ok || 0)}</b> conferem</span><span class="em-otr-n"><b>${nf((cnt.divergente || 0) + (cnt.conferir || 0) + (cnt.falta || 0))}</b> para olhar</span>` : ''}
+      <p>${E(msg)}</p>
+      ${!lendo ? `<a class="em-link em-otr-dl" href="#" data-emdl="/api/embarques/${encodeURIComponent(id)}/jr/excel" data-nome="JR286_CI_PL.xlsx">Converter para Excel (Invoice e Packing List)</a>` : ''}
+      <a class="em-link em-otr-dl" href="#" data-jrler="1">Ler a pasta de novo</a></div>
+    ${tab}${erros}
+    ${liHtml(d.li, id)}
+    <h3>Documentos na pasta</h3><ul class="em-files">${(d.arquivos || []).map(f => `<li><span class="em-doc">${E(/\.zip$/i.test(f.rel) ? 'ZIP' : /\.xlsx?$/i.test(f.rel) ? 'Excel' : /\.pdf$/i.test(f.rel) ? 'PDF' : 'Outro')}</span><div><b>${E(f.rel)}</b><small>${nf(f.tam / 1024, 0)} KB · ${brd(f.mod)}</small></div>${d.pode_abrir ? `<a href="/api/embarques/${E(id)}/arquivo?rel=${encodeURIComponent(f.rel)}" target="_blank" rel="noopener">Abrir</a>` : ''}</li>`).join('') || '<li>Os arquivos aparecem depois da leitura.</li>'}</ul>
+    <p class="em-p em-links"><a class="em-link" href="#" data-pf="${E(id)}">Planilha proforma deste processo</a></p>
+    <p class="em-foot">${j.lido_em ? `Lido em ${E(new Date(j.lido_em).toLocaleString('pt-BR'))}${j.segundos ? ` (${nf(j.segundos, 1)} s)` : ''} · ` : ''}pasta Sua Area › Processos › ${E(d.rel)}</p>`;
+  const dr = box.querySelector('.em-drawer');
+  dr.querySelector('.em-x').addEventListener('click', closeFicha);
+  dr.querySelectorAll('[data-jrf]').forEach(b => b.addEventListener('click', () => {
+    const f = b.dataset.jrf; dr.querySelectorAll('[data-jrf]').forEach(x => x.classList.toggle('on', x === b));
+    dr.querySelectorAll('.em-otr-tab tr[data-r]').forEach(tr => { tr.hidden = !!f && tr.dataset.r !== f; });
+  }));
+  dr.querySelector('[data-pf]')?.addEventListener('click', e => { e.preventDefault(); closeFicha(); S.pfPid = id; S.view = 'proforma'; render(); window.scrollTo(0, 0); });
+  const ler = dr.querySelector('[data-jrler]');
+  ler?.addEventListener('click', async e => {
+    e.preventDefault(); if (ler.dataset.ocupado) return; ler.dataset.ocupado = '1'; ler.innerHTML = '<span class="em-spin" aria-hidden="true"></span>Lendo a pasta…';
+    try { const n = await api('/api/embarques/' + encodeURIComponent(id) + '/jr/ler', {method: 'POST'}); if (document.body.contains(box)) fichaJr(box, n, id); atualizaJr(); }
+    catch (err) { ler.textContent = 'Não foi possível ler: ' + err.message; }
+  });
+  if (lendo) setTimeout(async () => {  // a leitura em segundo plano termina em segundos: a ficha se atualiza sozinha
+    if (!document.body.contains(box)) return;
+    try { const n = await api('/api/embarques/' + encodeURIComponent(id)); if (document.body.contains(box)) fichaJr(box, n, id); if (n.jr && n.jr.status !== 'lendo') atualizaJr(); } catch (err) { /* tenta na próxima abertura */ }
+  }, 5000);
+}
 /* Custo do processo pelas MIROs da PGL (página Custos; só para quem vê valores) */
 function custoHtml(c) {
   if (!c) return '';
@@ -465,10 +569,14 @@ function linhaPgl(p, money, r) {
       : `Não está no FUP da PGL${fup ? ' de ' + brd(fup) : ''}. Pode ser um processo que a PGL não despachou ou que saiu do relatório antes de o NexxusDoc começar a guardar o histórico (23/11/2026).`;
     return `<h3>Andamento na PGL</h3><p class="em-p em-muted">${E(txt)}</p>`;
   }
+  const antecipada = p.registro_di && p.chegada && String(p.registro_di).slice(0, 10) < String(p.chegada).slice(0, 10);
+  // Ordem pelas DATAS (26/11/2026, pedido do usuário: a DI registrada antes da chegada aparecia depois dela); no mesmo dia
+  // vale a ordem natural das etapas (sort estável)
   const passos = [['Embarque na origem', p.embarque], ['Previsão de chegada', !p.chegada && p.prev_chegada, 'prev'], ['Chegada ao Brasil', p.chegada],
-    ['Presença de carga', p.presenca], ['Registro da DI', p.registro_di, '', [p.di && 'DI ' + p.di, p.canal && 'canal ' + p.canal.toLowerCase()].filter(Boolean).join(' · ')],
+    ['Presença de carga', p.presenca], ['Registro da DI', p.registro_di, '', [antecipada && 'registro antecipado', p.di && 'DI ' + p.di, p.canal && 'canal ' + p.canal.toLowerCase()].filter(Boolean).join(' · ')],
     ['Inspeção de madeira', p.insp_madeira], ['Desembaraço', p.desembaraco], ['Documento de transporte', p.entrega_doc],
-    ['Previsão de entrega', !p.entrega && p.prev_entrega, 'prev'], ['Entrega no CD', p.entrega, '', p.cd || '']].filter(x => x[1]);
+    ['Previsão de entrega', !p.entrega && p.prev_entrega, 'prev'], ['Entrega no CD', p.entrega, '', p.cd || '']].filter(x => x[1])
+    .sort((a, b) => String(a[1]).slice(0, 10).localeCompare(String(b[1]).slice(0, 10)));
   const h = new Date().toISOString().slice(0, 10);
   const fatos = [['Situação na PGL', p.status], ['Agente de carga', p.agente], ['Transportadora', p.transportadora], ['Armazém / recinto', p.recinto || p.armazem],
     ['NF (DANFE)', p.danfe], ['ICMS pago em', p.icms_pago && brd(p.icms_pago)], ['WFADIM', p.wfadim], ...(money && p.cif != null ? [['Valor CIF', 'R$ ' + nf(p.cif, 2)]] : [])];

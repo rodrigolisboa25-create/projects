@@ -463,6 +463,103 @@
     "Botões de Excel mostram o andamento ao gerar; os cards de Embarques ficaram em 2 linhas de 4.",
     "No globo da Visão geral entraram os cards Contêineres e Units, e a legenda ficou numa linha só."
    ]
+  },
+  {
+   "id": 51,
+   "data": "2026-11-26",
+   "titulo": "Visão geral voltada ao globo",
+   "itens": [
+    "A Visão geral ficou focada no globo dos embarques, maior e logo abaixo do título.",
+    "O antigo REF. DOCS agora se chama Matriz documental, com o botão no topo da Visão geral.",
+    "Novo filtro de Mês no globo: ele acompanha o ano escolhido no Período.",
+    "No painel de distância, a intensidade de CO₂ (kg por tonelada transportada) entrou no lugar das voltas ao mundo."
+   ]
+  },
+  {
+   "id": 52,
+   "data": "2026-11-26",
+   "titulo": "Globo mais rápido depois de atualizar",
+   "itens": [
+    "O globo da Visão geral aparece logo depois de uma atualização do sistema.",
+    "Enquanto carrega, o quadro do globo mostra que está carregando."
+   ]
+  },
+  {
+   "id": 53,
+   "data": "2026-11-26",
+   "titulo": "Relatório de LI da PGL no sistema",
+   "itens": [
+    "A ficha de Embarques mostra a licença de importação de cada pedido: número da LI, situação no DECEX e datas.",
+    "A planilha proforma passa a usar o relatório de LI que a PGL manda por e-mail, sempre atualizado.",
+    "O aviso de OTR desatualizado considera que a equipe salva o OTR às 15h."
+   ]
+  },
+  {
+   "id": 54,
+   "data": "2026-11-26",
+   "titulo": "LI da Zelus e contêiner na proforma",
+   "itens": [
+    "A ficha dos processos da Zelus também mostra a licença de importação dos pedidos Fisia.",
+    "A planilha proforma preenche o Cntr. ID pelo OTR diário quando a Ferramenta e o BL não trazem."
+   ]
+  },
+  {
+   "id": 55,
+   "data": "2026-11-26",
+   "titulo": "Licença de importação em Excel",
+   "itens": [
+    "O quadro de licença de importação da ficha de Embarques pode ser baixado em Excel."
+   ]
+  },
+  {
+   "id": 56,
+   "data": "2026-11-26",
+   "titulo": "Licenciado JR 286 em Embarques",
+   "itens": [
+    "Os processos da pasta JR 286 › INLINE aparecem em Embarques › Processos, com a operação JR 286.",
+    "A ficha confere a Invoice, o Packing List e a planilha resumo da JR, pedido a pedido.",
+    "O botão Converter para Excel gera a CI e o Packing List em planilha, com a conferência.",
+    "A planilha proforma também pode ser montada para os processos da JR."
+   ]
+  },
+  {
+   "id": 57,
+   "data": "2026-11-26",
+   "titulo": "Linha do tempo em ordem de data",
+   "itens": [
+    "As etapas do Andamento na PGL aparecem na ordem das datas; a DI registrada antes da chegada mostra \"registro antecipado\".",
+    "A lista de Embarques se atualiza sozinha enquanto um processo da JR 286 está sendo lido."
+   ]
+  },
+  {
+   "id": 58,
+   "data": "2026-11-26",
+   "titulo": "Abertura do globo com navio, avião e caminhão",
+   "itens": [
+    "Antes de o globo surgir, uma cena com o navio, o avião e o caminhão abre a Visão geral; um clique pula para o globo.",
+    "Ao escolher Marítimo ou Aéreo no filtro de modal, o navio ou o avião passa ao lado do globo.",
+    "O botão Matriz documental mostra só o nome, centralizado."
+   ]
+  },
+  {
+   "id": 59,
+   "data": "2026-11-30",
+   "titulo": "NexxusDoc · Inteligência Logística",
+   "itens": [
+    "O nome Inteligência Logística aparece no topo, na tela de carregamento e na abertura do globo."
+   ]
+  },
+  {
+   "id": 60,
+   "data": "2026-11-30",
+   "titulo": "Radar semanal e programação do CD Fisia",
+   "itens": [
+    "Visão geral: botão Radar semanal, com notícias da semana, fretes, câmbio, clima e nossos embarques.",
+    "Radar: as 10 principais notícias com estrelas; números e previsão do tempo atualizados todo dia.",
+    "PGL › Relatórios: gráficos da programação do CD Fisia e de Season & Division, com Ver tabela e Excel.",
+    "PGL › Relatórios: a planilha do relatório pode ser recolhida.",
+    "A animação de abertura do globo saiu; o navio e o avião continuam ao trocar o modal."
+   ]
   }
  ]
 }

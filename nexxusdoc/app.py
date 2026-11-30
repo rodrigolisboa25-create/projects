@@ -49,6 +49,7 @@ import budget_final  # pagina Resultados, aba Apresentacao Final
 import budget_final_pptx  # pagina Resultados, aba Apresentacao Final (PowerPoint)
 import embarques  # pagina Embarques (indice da pasta Sua Area > Processos)
 import proforma  # pagina Embarques, aba Planilha proforma (DuckDB so e carregado ao usar)
+import jr286  # pagina Embarques, licenciado JR 286 (CI e Packing List em PDF -> Excel e conferencia)
 import pgl_relatorios  # pagina PGL, subpagina Relatorios da PGL (FUP que chega por e-mail, gravado pelo n8n)
 import custos  # pagina Custos (MIROs de debito posterior da PGL, por processo; montagem do layout)
 import frete  # aba Frete internacional da pagina Custos (faturas da Asia Shipping e da DMS conferidas pelo BID)
@@ -4700,6 +4701,21 @@ async def _refresh_shortcut_icon() -> None:
                 print("Atalho da Area de Trabalho atualizado para o icone atual.", flush=True)
         except Exception as exc:
             print(f"Icone do atalho nao atualizado: {exc!r}", flush=True)
+    asyncio.get_running_loop().run_in_executor(None, run)
+
+
+@app.on_event("startup")
+async def _aquecer_embarques() -> None:
+    """26/11/2026 (o globo demorou minutos para aparecer depois de uma atualizacao): o indice de Embarques e o globo da
+    Visao geral sao calculados logo que o servidor sobe, em segundo plano, antes de a tela pedir."""
+    def run() -> None:
+        try:
+            t0 = time.time()
+            _emb_index()
+            visao_globo({})
+            print(f"Embarques e globo prontos em {time.time() - t0:.1f} s (aquecimento).", flush=True)
+        except Exception as exc:  # noqa: BLE001 - o aquecimento nunca impede a abertura
+            print(f"Aquecimento de Embarques: {exc!r}", flush=True)
     asyncio.get_running_loop().run_in_executor(None, run)
 
 
@@ -10174,6 +10190,12 @@ OTR_RESULTADO = {"ok": "Confere", "aviso": "Número confere · qtd/peso diferent
 
 
 def _otr() -> dict[str, Any]:
+    # 26/11/2026: o arquivo do OTR e conferido no Drive no maximo a cada 10 s (era 1 vez por processo, 9 mil vezes por
+    # indice: no Drive para computador cada consulta e lenta e o globo demorou minutos depois de uma atualizacao)
+    agora = time.monotonic()
+    if OTR_CACHE.get("visto") and agora - OTR_CACHE["visto"] < 10:
+        return OTR_CACHE["data"]
+    OTR_CACHE["visto"] = agora
     try:
         key = OTR_FILE.stat().st_mtime
     except OSError:
@@ -10182,6 +10204,8 @@ def _otr() -> dict[str, Any]:
         data = _emb_read(OTR_FILE) if key else {}
         if isinstance(data.get("hist"), dict):  # versao 2: historico por pedido+linha (o OTR do dia e uma janela)
             data["bls"], data["faturas"] = embarques.otr_indices(data["hist"])
+            # conteiner do maritimo por pedido Nike + linha (indice 7, desde 26/11/2026), para a planilha proforma
+            data["cntr"] = {k: v[7] for k, v in data["hist"].items() if len(v) > 7 and v[7]}
         OTR_CACHE.update(key=key, data=data)
     return OTR_CACHE["data"]
 
@@ -10191,9 +10215,9 @@ def _otr() -> dict[str, Any]:
 OTR_DESDE = "2025-12-01"
 
 
-def _otr_conferir(r: dict[str, Any]) -> dict[str, Any] | None:
+def _otr_conferir(r: dict[str, Any], d: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Conferencia Faturas × OTR de um processo (lista, ficha e Excel usam a mesma)."""
-    d = _otr()
+    d = d if d is not None else _otr()
     linhas = embarques.otr_do_processo(r, d.get("bls") or {})
     if "tccis" not in r or (r.get("criada") or "") < OTR_DESDE:
         return None
@@ -10209,8 +10233,9 @@ def _util_antes(d: date) -> date:
 
 def _otr_status() -> dict[str, Any]:
     """Guardrail (pedido do usuario): sempre dizer de quando e o OTR usado e se e o mais recente. A Nike extrai as 18h e
-    a equipe salva na pasta na manha seguinte: ate as 12h vale o OTR de 2 dias uteis atras; depois, o do dia util
-    anterior. Tambem avisa se o n8n nao conferiu a pasta nas ultimas 26 h ou se ha arquivo mais novo que nao foi lido."""
+    a equipe salva na pasta as 15h do dia seguinte (informado pelo usuario em 26/11/2026; o n8n le as 15h e 16h): ate as
+    16h30 vale o OTR de 2 dias uteis atras; depois, o do dia util anterior. Tambem avisa se o n8n nao conferiu a pasta
+    nas ultimas 26 h ou se ha arquivo mais novo que nao foi lido."""
     d = _otr()
     nome = str(d.get("arquivo") or "")
     if not nome:
@@ -10218,7 +10243,7 @@ def _otr_status() -> dict[str, Any]:
     m = re.search(r"_(\d{14})\.xlsx$", nome)
     extraido = datetime.strptime(m.group(1), "%Y%m%d%H%M%S") if m else None
     agora = datetime.now()
-    minimo = _util_antes(agora.date()) if agora.hour >= 12 else _util_antes(_util_antes(agora.date()))
+    minimo = _util_antes(agora.date()) if (agora.hour, agora.minute) >= (16, 30) else _util_antes(_util_antes(agora.date()))
     avisos = []
     if extraido and extraido.date() < minimo:
         avisos.append(f"o OTR mais recente lido é de {extraido:%d/%m}; o esperado era o de {minimo:%d/%m} ou mais novo")
@@ -10294,7 +10319,17 @@ def _emb_pgl(rec: dict[str, Any] | None) -> dict[str, Any] | None:
             "prev_entrega", "entrega", "cd", "di") if rec.get(k)}}
 
 
+_EMB_INDEX_LOCK = threading.Lock()
+
+
 def _emb_index() -> dict[str, Any]:
+    """Um calculo por vez (26/11/2026): na abertura a tela pede Embarques, o globo e Custos juntos; sem a trava os tres
+    refaziam o mesmo indice ao mesmo tempo e o globo ficava esperando."""
+    with _EMB_INDEX_LOCK:
+        return _emb_index_calc()
+
+
+def _emb_index_calc() -> dict[str, Any]:
     """Historico (carga unica) + o que o n8n leu, refeito so quando um dos dois arquivos muda."""
     def mt(p: Path) -> float | None:
         try:
@@ -10338,8 +10373,9 @@ def _emb_index() -> dict[str, Any]:
                 if not r.get("wfadim") and re.fullmatch(r"WFADIM\d{7,9}", wf):
                     r["wfadim"], r["wfadim_fup"] = wf, True
         # Faturas × OTR Nike (25/11/2026): resumo por processo para a lista e o filtro (o detalhe sai na ficha)
+        otr_d = _otr()  # uma vez para o indice inteiro
         for r in linhas:
-            c = _otr_conferir(r)
+            c = _otr_conferir(r, otr_d)
             if not c:
                 continue
             r["otr"] = {"s": c["status"], "p": c.get("pdfs", 0), "o": c.get("otr", 0), "f": len(c.get("fora") or []),
@@ -10369,7 +10405,14 @@ def _emb_row(row: dict[str, Any], money: bool) -> dict[str, Any]:
 def embarques_list(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     data, money = _emb_index(), _emb_money(user)
     status = EMB_INDEXER.status()
-    return {"processos": [_emb_row(r, money) for r in data.get("processos", [])], "gerado_em": data.get("gerado_em", ""),
+    try:
+        jr_rows = _jr_rows()
+        if any((r.get("jr") or {}).get("s") == "lendo" for r in jr_rows):
+            _JR_EVENT.set()  # pasta nova da JR: a leitura em segundo plano comeca agora
+    except Exception as exc:  # noqa: BLE001 - a lista abre mesmo sem a JR
+        print(f"JR 286 na lista: {exc!r}", flush=True)
+        jr_rows = []
+    return {"processos": [_emb_row(r, money) for r in jr_rows + data.get("processos", [])], "gerado_em": data.get("gerado_em", ""),
             "parcial": bool(status.get("rodando")), "status": status, "valores": money, "n8n": data.get("n8n") or {},
             "pasta": "Sua Area › Processos", "pgl_em": data.get("pgl_em", ""), "responsaveis": data.get("responsaveis", False),
             "otr": _otr_status()}
@@ -10387,6 +10430,63 @@ HBL_PORTO_PAIS = {"SHA": "China", "XMN": "China", "NBO": "China", "NGB": "China"
 def _hbl_pais(hbl: Any) -> str:
     m = re.match(r"([A-Z]{3})", str(hbl or "").strip().upper())
     return HBL_PORTO_PAIS.get(m.group(1), "") if m else ""
+
+
+# ---------------------------------------------------------------------------
+# Radar de Importação Brasil (30/11/2026, pedido do usuário a partir de um boletim que o ChatGPT gerou): boletim semanal de
+# Inteligência Logística. O fluxo "NexxusDoc - Boletim semanal" do n8n (toda segunda às 8h) coleta as fontes (PTAX do Banco
+# Central, Drewry WCI, notícias de Receita/MDIC/APS/Siscomex/portais setoriais, previsão do tempo e do mar Open-Meteo, FUP da
+# PGL), pede o texto ao agente, envia o e-mail como Nexxus e grava as edições em nexxusdoc_boletim_semanal.json (SÓ o n8n
+# escreve). O app só lê: botão "Radar semanal" na Visão geral (static/radar).
+# ---------------------------------------------------------------------------
+RADAR_FILE = SHARED_ROOT / "nexxusdoc_boletim_semanal.json"
+_RADAR: dict[str, Any] = {"key": None, "data": {}}
+
+
+def _radar() -> dict[str, Any]:
+    try:
+        key = RADAR_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if _RADAR["key"] != key:
+        _RADAR.update(key=key, data=_emb_read(RADAR_FILE))
+    return _RADAR["data"]
+
+
+def _radar_edicoes() -> list[dict[str, Any]]:
+    eds = [e for e in (_radar().get("edicoes") or []) if isinstance(e, dict) and e.get("id") and e.get("boletim") and e.get("pacote")]
+    return sorted(eds, key=lambda e: str(e.get("data") or e["id"]), reverse=True)
+
+
+# Notícias, análise do agente e e-mail são SEMANAIS; câmbio, frete, clima e nossos embarques são DIÁRIOS (pedido do usuário,
+# 30/11/2026): o fluxo grava "diario" {em, data, pacote: indicadores/clima/embarques/armadores} todo dia e a edição mais
+# recente é mostrada com esses números. Edições antigas ficam como foram publicadas.
+RADAR_DIARIO = ("indicadores", "clima", "embarques", "armadores")
+
+
+def _radar_com_diario(e: dict[str, Any], mais_recente: bool) -> dict[str, Any]:
+    dia = _radar().get("diario") or {}
+    pac = dia.get("pacote") if isinstance(dia, dict) else None
+    if not (mais_recente and isinstance(pac, dict) and str(dia.get("data") or "") >= str(e.get("data") or "")):
+        return e
+    return {**e, "pacote": {**e["pacote"], **{k: pac[k] for k in RADAR_DIARIO if k in pac}},
+            "diario": {"em": dia.get("em", ""), "data": dia.get("data", "")}}
+
+
+@app.get("/api/radar")
+def radar_lista(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+    eds = _radar_edicoes()
+    return {"edicoes": [{k: e.get(k) for k in ("id", "edicao", "data", "periodo")} for e in eds],
+            "atual": _radar_com_diario(eds[0], True) if eds else None, "ultima_execucao": _radar().get("ultima_execucao", "")}
+
+
+@app.get("/api/radar/{edicao_id}")
+def radar_edicao(edicao_id: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+    eds = _radar_edicoes()
+    i = next((k for k, x in enumerate(eds) if x["id"] == edicao_id), None)
+    if i is None:
+        raise HTTPException(404, "Edição do Radar não encontrada.")
+    return _radar_com_diario(eds[i], i == 0)
 
 
 @app.get("/api/visao/globo")
@@ -10494,6 +10594,9 @@ def visao_globo(user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
 def _emb_cache(pid: str) -> dict[str, Any]:
     if not re.fullmatch(r"[a-f0-9]{16}", pid):
         raise HTTPException(404, "Processo não encontrado.")
+    jr = _jr_proc(pid)  # licenciado JR 286 (pasta propria, lida pelo sistema)
+    if jr:
+        return jr
     _emb_index()
     if pid in EMB_CACHE["n8n"]:  # lido pelo n8n depois da carga do historico: vale o mais novo
         return EMB_CACHE["n8n"][pid]
@@ -10517,11 +10620,12 @@ def _otr_planilha(book: Any, rows: list[dict[str, Any]], todas: bool = False) ->
     sheet.append(["Processo", "BOL / HAWB", "Operação", "Situação do processo", "Resultado", "Fatura no PDF (pasta)",
                   "Fatura no OTR", "Pedido Nike", "Linha", "Material", "Qtd no PDF", "Qtd no OTR", "Peso bruto no PDF (kg)",
                   "Peso bruto no OTR (kg)", "Observação"])
+    otr_d = _otr()
     for r in rows:
         o = r.get("otr") or {}
         if not todas and o.get("s") not in ("divergente", "verificar", "aguardando") and not o.get("d"):
             continue
-        c = _otr_conferir(r)
+        c = _otr_conferir(r, otr_d)
         if not c:
             continue
         base = [r["nome"], r.get("bol", ""), r["op"], OTR_ROTULO.get(c["status"], c["status"])]
@@ -10659,10 +10763,307 @@ def embarques_excel(user: dict[str, Any] = Depends(current_user)):
                     headers={"Content-Disposition": 'attachment; filename="Embarques_COE_Inbound.xlsx"'})
 
 
+_PEDIDOS_PASTA: dict[str, tuple[str, list[str]]] = {}
+
+
+def _pedidos_da_pasta(proc: dict[str, Any]) -> list[str]:
+    """Pedidos Fisia (48 + 8 digitos) lidos da CI, do packing list e da proforma da pasta (processos da Zelus, cuja fatura
+    nao e a TCCI da Nike). Le pelo Google Drive para computador so quando a ficha abre; guarda por pasta ate um arquivo mudar."""
+    arqs = [f for f in embarques.arquivos_classificados(proc) if f.get("tipo") in ("ci", "pl", "proforma")
+            and str(f.get("nome") or "").lower().endswith((".pdf", ".xlsx", ".xlsm"))]
+    if not arqs:
+        return []
+    marca = "|".join(f"{f.get('rel')}:{f.get('mod')}" for f in arqs)
+    pid = str(proc.get("id") or proc.get("rel") or "")
+    if pid in _PEDIDOS_PASTA and _PEDIDOS_PASTA[pid][0] == marca:
+        return _PEDIDOS_PASTA[pid][1]
+    pasta = EMB_RAIZ / proc.get("rel", "")
+    achados: set[str] = set()
+    for f in arqs:
+        try:
+            caminho = Path(_long(pasta / f["rel"]))
+            if not caminho.is_file() or caminho.stat().st_size > 30_000_000:
+                continue
+            if caminho.suffix.lower() == ".pdf":
+                texto = embarques._pdf_text(caminho.read_bytes(), 6)
+            else:
+                import openpyxl
+                conteudo = caminho.read_bytes()
+                _zip_guard(caminho.name, conteudo)
+                wb = openpyxl.load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
+                try:
+                    texto = "\n".join(" ".join(str(v) for v in r if v not in (None, "")) for ws in wb.worksheets[:3]
+                                      for i, r in enumerate(ws.iter_rows(values_only=True)) if i < 3000)
+                finally:
+                    wb.close()
+            achados |= set(re.findall(r"(?<!\d)(48\d{8})(?!\d)", texto))
+        except Exception as exc:  # noqa: BLE001 - documento que nao abre nao derruba a ficha
+            print(f"Pedidos da pasta ({f.get('rel')}): {exc!r}", flush=True)
+    pedidos = sorted(achados)
+    _PEDIDOS_PASTA[pid] = (marca, pedidos)
+    return pedidos
+
+
+def _li_do_processo(proc: dict[str, Any]) -> dict[str, Any] | None:
+    """Licença de importação de cada pedido Fisia do processo (26/11/2026): relatório de LI da PGL (e-mail diário,
+    gravado pelo fluxo "NexxusDoc - LI PGL"); pedido fora do relatório = aba LIs da Ferramenta. Ligação pelo pedido
+    Fisia das faturas (Customer PO number). De quando é cada relatório vai junto (guardrail, igual ao do OTR)."""
+    pedidos = sorted({str(f.get("po_cliente") or "").strip() for x in proc.get("arquivos") or []
+                      for f in ((x.get("dados") or {}).get("faturas") or []) if str(f.get("po_cliente") or "").strip()})
+    if not pedidos and str(proc.get("op") or "").upper() == "ZELUS":  # 26/11/2026: o pedido Fisia esta na CI, no PL e na proforma
+        pedidos = _pedidos_da_pasta(proc)
+    if not pedidos:
+        return None
+    try:
+        PF_BASE.talvez_atualizar()
+        itens = proforma.lis_dos_pedidos(PF_BASE, pedidos)
+    except Exception as exc:  # noqa: BLE001 - a ficha abre mesmo sem a LI
+        print(f"LI na ficha de Embarques: {exc!r}", flush=True)
+        itens = []
+    rels = (_emb_read(LI_PGL_FILE).get("relatorios") or {})
+    return {"pedidos": pedidos, "itens": itens, "base_pronta": PF_BASE.pronta(),
+            "relatorios": {"Fisia": (rels.get("li_fisia") or {}).get("recebido_em", ""),
+                           "Zelus": (rels.get("li_zelus") or {}).get("recebido_em", "")}}
+
+
+# ---------------------------------------------------------------------------
+# Licenciado JR 286 (26/11/2026, pedido da Kawany via Rodrigo): processos em Sua Area > Processos > JR 286 > INLINE >
+# <pasta>. A JR manda a Invoice e o Packing List em PDF (um por pedido, soltos ou em .zip) e a planilha resumo
+# ("SHIPMENT DATA"). O sistema converte para Excel e confere CI x PL x planilha (jr286.py); o SAP fica com a equipe.
+# Os processos entram na lista de Embarques > Processos (operacao "JR 286"), sem mexer no indice dos outros (globo, Custos).
+# Leitura em segundo plano pelo Google Drive para computador; o resultado fica em embarques/jr286/<id>.json na pasta
+# compartilhada (assinatura = nomes, tamanhos e datas dos arquivos: mudou um arquivo, le de novo).
+# ---------------------------------------------------------------------------
+JR_DIR = EMB_RAIZ.joinpath(*jr286.PASTA)
+JR_CACHE_DIR = EMB_DIR / "jr286"
+_JR_MEMO: dict[str, Any] = {"pastas": None, "em": 0.0, "lidos": {}}
+_JR_LOCK = threading.Lock()
+_JR_EVENT = threading.Event()
+JR_SIT = {"ok": "ok", "divergente": "verificar", "conferir": "verificar", "falta": "incompleto", "vazio": "incompleto"}
+
+
+def _jr_pastas() -> list[dict[str, Any]]:
+    """Pastas de processo da JR (uma listagem a cada 60 s; nunca por processo)."""
+    if _JR_MEMO["pastas"] is not None and time.time() - _JR_MEMO["em"] < 60:
+        return _JR_MEMO["pastas"]
+    out = []
+    try:
+        for e in os.scandir(_long(JR_DIR)):
+            if e.is_dir() and not e.name.startswith((".", "~")):
+                st = e.stat()
+                out.append({"id": jr286.pid_de(e.name), "nome": e.name,
+                            "criada": datetime.fromtimestamp(getattr(st, "st_birthtime", st.st_ctime)).isoformat(timespec="seconds")})
+    except OSError:
+        out = []
+    _JR_MEMO.update(pastas=sorted(out, key=lambda x: x["criada"], reverse=True), em=time.time())
+    return _JR_MEMO["pastas"]
+
+
+def _jr_cache(pid: str) -> dict[str, Any] | None:
+    f = JR_CACHE_DIR / f"{pid}.json"
+    try:
+        mt = f.stat().st_mtime
+    except OSError:
+        return None
+    memo = _JR_MEMO["lidos"].get(pid)
+    if memo and memo[0] == mt:
+        return memo[1]
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    _JR_MEMO["lidos"][pid] = (mt, d)
+    return d
+
+
+def _jr_ler(pasta: dict[str, Any], forcar: bool = False) -> dict[str, Any] | None:
+    """Le (ou devolve o ja lido) um processo da JR. Um por vez."""
+    caminho = Path(_long(JR_DIR / pasta["nome"]))
+    with _JR_LOCK:
+        try:
+            arqs = jr286.arquivos_da_pasta(caminho)
+        except OSError:
+            return _jr_cache(pasta["id"])
+        sig = jr286.assinatura(arqs)
+        atual = _jr_cache(pasta["id"])
+        if atual and atual.get("assinatura") == sig and not forcar:
+            return atual
+        t0 = time.time()
+        d = jr286.ler_processo(caminho, arqs)
+        d.update(assinatura=sig, nome=pasta["nome"], arquivos=arqs, segundos=round(time.time() - t0, 1))
+        JR_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = JR_CACHE_DIR / f"{pasta['id']}.tmp"
+        tmp.write_text(json.dumps(d, ensure_ascii=False, default=str), encoding="utf-8")
+        os.replace(tmp, JR_CACHE_DIR / f"{pasta['id']}.json")
+        print(f"JR 286: {pasta['nome']} lido em {d['segundos']} s ({d['status']}).", flush=True)
+        return _jr_cache(pasta["id"]) or d
+
+
+def _jr_watch() -> None:
+    """Confere as pastas da JR a cada 10 min (ou logo que a lista de Embarques e aberta) e le o que mudou."""
+    time.sleep(20)
+    while True:
+        try:
+            _JR_MEMO["em"] = 0.0
+            for p in _jr_pastas():
+                _jr_ler(p)
+        except Exception as exc:  # noqa: BLE001 - leitura em segundo plano nunca derruba o servidor
+            print(f"JR 286: {exc!r}", flush=True)
+        _JR_EVENT.wait(600)
+        _JR_EVENT.clear()
+
+
+@app.on_event("startup")
+async def _start_jr_watch() -> None:
+    threading.Thread(target=_jr_watch, name="jr286", daemon=True).start()
+
+
+def _jr_proc(pid: str) -> dict[str, Any] | None:
+    """O processo da JR no formato que a ficha, a LI, a abertura de arquivo e a proforma ja usam."""
+    pasta = next((p for p in _jr_pastas() if p["id"] == pid), None)
+    if not pasta:
+        return None
+    d = _jr_cache(pid) or {}
+    return {"id": pid, "op": "JR 286", "nome": pasta["nome"], "grupo": "INLINE", "criada": pasta["criada"],
+            "rel": "/".join((*jr286.PASTA, pasta["nome"])), "jr": d,
+            "arquivos": [{"rel": a["rel"], "nome": a["nome"], "tam": a["tam"], "mod": a["mod"],
+                          "dados": {"faturas": [{"po_cliente": c.get("pedido")} for c in d.get("cis", []) if c.get("pedido")]}
+                          if a["nome"].lower().endswith(".zip") and "CI" in a["nome"].upper() else {}}
+                         for a in d.get("arquivos", [])]}
+
+
+def _jr_rows() -> list[dict[str, Any]]:
+    """Linhas da lista de Embarques > Processos (operacao JR 286)."""
+    rows = []
+    for p in _jr_pastas():
+        d = _jr_cache(p["id"])
+        r: dict[str, Any] = {"id": p["id"], "op": "JR 286", "nome": p["nome"], "numero": p["nome"], "grupo": "INLINE",
+                             "criada": p["criada"], "ano": int(p["criada"][:4]), "mes": int(p["criada"][5:7]), "modal": "",
+                             "conferencia": []}
+        if not d:
+            r.update(situacao="sem_conferencia", jr={"s": "lendo"})
+        else:
+            t = d.get("totais") or {}
+            origens = sorted({embarques.pais(ln.get("origem")) or ln.get("origem") for c in d.get("cis", [])
+                              for ln in c.get("linhas", []) if ln.get("origem")})
+            r.update(situacao=JR_SIT.get(d.get("status"), "verificar"), faturas=t.get("cis"), qtd=t.get("pecas"),
+                     valor_usd=t.get("valor"), peso_bruto=t.get("peso_bruto"), caixas=t.get("caixas"), origens=origens,
+                     fabricantes=sorted({c["fabricante"] for c in d.get("cis", []) if c.get("fabricante")}),
+                     docs=[x for x, n in (("ci", t.get("cis")), ("pl", t.get("pls")), ("resumo", 1 if d.get("resumo") else 0)) if n],
+                     jr={"s": d.get("status"), **(d.get("contagem") or {}), "pedidos": t.get("pedidos"), "lido_em": d.get("lido_em")})
+            if d.get("status") in ("falta", "vazio"):
+                r["falta"] = ("Falta: CI, Packing List ou planilha resumo de algum pedido." if d.get("status") == "falta"
+                              else "Falta: nenhum PDF de CI ou Packing List na pasta.")
+        rows.append(r)
+    return rows
+
+
+def _jr_ficha(proc: dict[str, Any], money: bool) -> dict[str, Any]:
+    d = proc.get("jr") or {}
+    # Valores em US$ da CI para todos (documento operacional da equipe, como a planilha proforma)
+    resumo = next((r for r in _jr_rows() if r["id"] == proc["id"]), {})
+    quadro = d.get("quadro") or []
+    return {"jr": {"status": d.get("status") or "lendo", "contagem": d.get("contagem") or {}, "totais": d.get("totais") or {},
+                   "quadro": quadro, "outros": d.get("outros") or [], "duplicados": d.get("duplicados") or [],
+                   "resumo": {"arquivo": (d.get("resumo") or {}).get("arquivo", ""), "aba": (d.get("resumo") or {}).get("aba", "")} if d.get("resumo") else None,
+                   "erros": [{"arquivo": x["arquivo"], "erros": x["erros"]} for x in (d.get("cis") or []) + (d.get("pls") or []) if x.get("erros")],
+                   "lido_em": d.get("lido_em", ""), "segundos": d.get("segundos")},
+            "resumo": resumo, "arquivos": [{"rel": a["rel"], "tam": a["tam"], "mod": a["mod"],
+                                            "tipo": "outro"} for a in proc.get("arquivos", [])],
+            "li": _li_do_processo(proc), "rel": proc["rel"], "lido_em": d.get("lido_em", ""), "valores": money,
+            "pode_abrir": JR_DIR.is_dir(), "origem": "jr286"}
+
+
+@app.get("/api/embarques/{pid}/jr/excel")
+def embarques_jr_excel(pid: str, user: dict[str, Any] = Depends(current_user)):
+    """A conversao pedida: CI e Packing List em Excel, com a conferencia e a planilha resumo usada."""
+    from fastapi.responses import Response
+    proc = _emb_cache(pid)
+    if proc.get("op") != "JR 286":
+        raise HTTPException(404, "Este processo não é da JR 286.")
+    d = proc.get("jr") or {}
+    if not d.get("cis") and not d.get("pls"):
+        raise HTTPException(409, "Os PDFs deste processo ainda estão sendo lidos. Tente de novo em alguns instantes.")
+    dados = jr286.excel(proc["nome"], d)
+    _audit(user["email"], "jr286_excel", processo=pid, pedidos=(d.get("totais") or {}).get("pedidos"))
+    nome = f"JR286_{re.sub(r'[^A-Za-z0-9]+', '_', proc['nome'])}_CI_PL.xlsx"
+    return Response(dados, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
+@app.post("/api/embarques/{pid}/jr/ler")
+def embarques_jr_ler(pid: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+    """Ler de novo agora (a pessoa acabou de salvar um arquivo na pasta)."""
+    pasta = next((p for p in _jr_pastas() if p["id"] == pid), None)
+    if not pasta:
+        raise HTTPException(404, "Processo não encontrado na pasta JR 286 › INLINE.")
+    _jr_ler(pasta)
+    return _jr_ficha(_jr_proc(pid) or {}, _emb_money(user))
+
+
+@app.get("/api/embarques/{pid}/li/excel")
+def embarques_li_excel(pid: str, user: dict[str, Any] = Depends(current_user)):
+    """Download do quadro "Licença de importação" da ficha (pedido do usuário em 26/11/2026): as mesmas linhas, com a data
+    de cada relatório de LI no topo (guardrail, igual ao do OTR)."""
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    proc = _emb_cache(pid)
+    li = _li_do_processo(proc)
+    if not li or not li.get("itens"):
+        raise HTTPException(404, "Nenhum pedido deste processo está no relatório de LI.")
+    book = Workbook()
+    ws = book.active
+    ws.title = "Licença de importação"
+    def _br(v: str) -> str:
+        try:
+            d = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            return (d.astimezone() if d.tzinfo else d).strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            return str(v)
+    quando = " · ".join(f"{u}: {_br(v)}" for u, v in (li.get("relatorios") or {}).items() if v) or "-"
+    ws.append([f"Processo {proc.get('nome', '')} · pedido(s) Fisia {', '.join(li.get('pedidos') or [])}"])
+    ws.append([f"Relatório de LI da PGL recebido em {quando}. Pedido fora do relatório atual vem da aba LIs da Ferramenta (coluna Fonte)."])
+    ws.append([])
+    ws.append(["Pedido Fisia", "Item", "Material", "NCM", "LI", "Situação DECEX", "Registro", "Deferimento", "Vencimento",
+               "NCM processo = LI", "Qtd", "Fonte"])
+    for x in li["itens"]:
+        ws.append([x.get("po_fisia"), x.get("it_fisia"), x.get("estilo"), x.get("ncm"), x.get("li"), x.get("li_situacao"),
+                   x.get("li_registro"), x.get("li_deferimento"), x.get("li_vencimento"),
+                   {"S": "Sim", "N": "Não"}.get(str(x.get("ncm_proc_li") or ""), ""), x.get("qtd"),
+                   str(x.get("fonte") or "").replace("PGL ", "PGL · ")])
+    ws.cell(1, 1).font = Font(bold=True)
+    for cell in ws[4]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="003D18")
+    for row in ws.iter_rows(min_row=5):
+        for c in row[6:9]:
+            if isinstance(c.value, str) and re.match(r"\d{4}-\d{2}-\d{2}", c.value):
+                try:
+                    c.value = datetime.strptime(c.value[:10], "%Y-%m-%d").date()
+                except ValueError:
+                    pass
+            if hasattr(c.value, "year"):
+                c.number_format = "DD/MM/YYYY"
+    for col, w in zip("ABCDEFGHIJKL", (14, 7, 13, 11, 14, 26, 12, 12, 12, 10, 10, 16)):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A5"
+    ws.auto_filter.ref = f"A4:L{ws.max_row}"
+    _xl_text_only(book)
+    buf = io.BytesIO()
+    book.save(buf)
+    _audit(user["email"], "embarques_li_exportado", processo=pid[:16], linhas=len(li["itens"]))
+    nome = f"LI_{re.sub(r'[^A-Za-z0-9]+', '_', proc.get('nome', '') or pid)}.xlsx"
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
 @app.get("/api/embarques/{pid}")
 def embarques_detail(pid: str, user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
     """Ficha do processo: arquivos, dados lidos de cada documento e a conferencia completa."""
     proc, money = _emb_cache(pid), _emb_money(user)
+    if proc.get("op") == "JR 286":
+        return _jr_ficha(proc, money)
     resumo = embarques.resumir(proc)
     files = []
     for f in embarques.arquivos_classificados(proc):  # mesmo tipo que a conferencia usa (nome, pasta, numero, conteudo)
@@ -10696,7 +11097,7 @@ def embarques_detail(pid: str, user: dict[str, Any] = Depends(current_user)) -> 
     otr_conf = _otr_conferir(resumo)
     return {"resumo": {k: v for k, v in resumo.items() if (money or k not in EMB_MONEY) and k not in ("tccis", "pdf_sem_leitura")},
             "arquivos": files,
-            "pgl": fup, "custo": custo, "otr": otr_conf, "otr_status": _otr_status(),
+            "pgl": fup, "custo": custo, "otr": otr_conf, "otr_status": _otr_status(), "li": _li_do_processo(proc),
             "rel": proc.get("rel", ""), "lido_em": proc.get("lido_em", ""), "valores": money,
             "origem": proc.get("origem", "historico"), "pasta_drive": proc.get("pasta_drive", ""),
             "pode_abrir": EMB_RAIZ.is_dir()}
@@ -10759,6 +11160,96 @@ def pgl_relatorio(tipo: str, user: dict[str, Any] = Depends(current_user)) -> di
     return out
 
 
+def _pgl_programacao(user: dict[str, Any], planta: str, modal: str, iniciativa: str) -> dict[str, Any]:
+    """Programacao CD Fisia Extrema e visao por Season & Division (pgl_relatorios.programacao_cd): relatorio de Follow Up
+    FISIA + FOB do historico do OTR. FOB em US$ so para master e owners (mesma regra dos valores da PGL e de Embarques)."""
+    r = (_pgl_rel().get("relatorios") or {}).get("fisia")
+    if not r or not r.get("colunas"):
+        raise HTTPException(404, "O relatório de Follow Up da Fisia ainda não chegou.")
+    d = _otr()
+    if OTR_CACHE.get("por_bl_key") != OTR_CACHE.get("key"):  # refeito so quando o arquivo do OTR muda
+        OTR_CACHE.update(por_bl=pgl_relatorios.otr_por_bl(d.get("hist") or {}), por_bl_key=OTR_CACHE.get("key"))
+    out = pgl_relatorios.programacao_cd(r["colunas"], r["linhas"], OTR_CACHE.get("por_bl") or {}, planta, modal, iniciativa)
+    out["fob_no_otr"] = bool(OTR_CACHE.get("por_bl"))
+    out["valores"] = _emb_money(user)
+    if not out["valores"]:
+        for s in out["segmentos"]:
+            s["fob"] = None
+        out["totais"]["fob"] = None
+    out.update(recebido_em=r.get("recebido_em", ""), arquivo=r.get("arquivo", ""), otr_status=_otr_status())
+    return out
+
+
+@app.get("/api/pgl/relatorios/fisia/programacao")
+def pgl_programacao(planta: str = "", modal: str = "", iniciativa: str = "",
+                    user: dict[str, Any] = Depends(current_user)) -> dict[str, Any]:
+    return _pgl_programacao(user, planta[:20], modal[:20], iniciativa[:30])
+
+
+@app.get("/api/pgl/relatorios/fisia/programacao/excel")
+def pgl_programacao_excel(planta: str = "", modal: str = "", iniciativa: str = "", user: dict[str, Any] = Depends(current_user)):
+    """As duas tabelas em Excel (abas "Programação CD" e "Season & Division"), com os filtros da tela."""
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    p = _pgl_programacao(user, planta[:20], modal[:20], iniciativa[:30])
+    filtro = " · ".join(x for x in (f"Planta {planta}" if planta else "Todas as plantas", modal.title() if modal else "",
+                                     iniciativa.title() if iniciativa else "") if x)
+    book = Workbook()
+    cab_fill, cab_font = PatternFill("solid", fgColor="E8772E"), Font(bold=True, color="FFFFFF")  # laranja, como na tela
+
+    def folha(ws, titulo, cols, linhas, total, larg):
+        ws.append([titulo]); ws["A1"].font = Font(bold=True, size=13, color="003D18")
+        ws.append([f"Relatório de Follow Up FISIA (PGL) recebido em {str(p['recebido_em'])[:16].replace('T', ' ')} · {filtro} · processos ainda não entregues"])
+        ws["A2"].font = Font(italic=True, color="5F6F64")
+        ws.append([])
+        ws.append(cols)
+        for c in ws[4]:
+            c.font, c.fill, c.alignment = cab_font, cab_fill, Alignment(horizontal="center")
+        for lin in linhas:
+            ws.append(lin)
+        ws.append(total)
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+        for j, w in enumerate(larg):
+            ws.column_dimensions[chr(65 + j)].width = w
+        ws.freeze_panes = "A5"
+
+    ws = book.active
+    ws.title = "Programação CD"
+    folha(ws, "Programação CD FISIA Extrema", ["Estimated Delivery", "Qty. Containers", "Apparel Units", "Footwear Units", "Equipment Units", "Total Units"],
+          [[(datetime.strptime(d["data"], "%Y-%m-%d") if d["data"] else "Sem data") , d["cntr"], d["ap"], d["fw"], d["eq"], d["total"]] for d in p["programacao"]],
+          ["Total", p["totais"]["cntr"], p["totais"]["ap"], p["totais"]["fw"], p["totais"]["eq"], p["totais"]["total"]], [20, 16, 16, 16, 18, 14])
+    for row in ws.iter_rows(min_row=5):
+        if isinstance(row[0].value, datetime):
+            row[0].number_format = "DD/MM/YYYY"
+        for c in row[1:]:
+            c.number_format = "#,##0"
+    if p["por_chegada"]:
+        ws.append([])
+        ws.append([f"{p['por_chegada']} processo(s) sem previsão de entrega da PGL: entram pela chegada prevista (PREVISAO_CHEGADA)."])
+    ws2 = book.create_sheet("Season & Division")
+    cols2 = ["Season & Division", "Units"] + (["FOB USD"] if p["valores"] else [])
+    folha(ws2, "Visão segmentada por Season & Division", cols2,
+          [[f"{s['season']} {s['divisao']}", s["units"]] + ([s["fob"]] if p["valores"] else []) for s in p["segmentos"]],
+          ["Total", p["totais"]["total"]] + ([p["totais"]["fob"]] if p["valores"] else []), [30, 14, 18])
+    for row in ws2.iter_rows(min_row=5):
+        row[1].number_format = "#,##0"
+        if p["valores"] and len(row) > 2:
+            row[2].number_format = "#,##0.00"
+    if p["sem_otr"]["processos"]:
+        ws2.append([])
+        units = f"{p['sem_otr']['units']:,.0f}".replace(",", ".")
+        ws2.append([f"FOB pelo OTR da Nike (quantidade x FOB). {p['sem_otr']['processos']} processo(s), {units} units, sem linhas no OTR: FOB não somado."])
+    _xl_text_only(book)
+    buf = io.BytesIO()
+    book.save(buf)
+    _audit(user["email"], "pgl_programacao_exportada", planta=planta, modal=modal, iniciativa=iniciativa)
+    nome = f"Programacao_CD_Fisia_{datetime.now():%Y-%m-%d}.xlsx"
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
 class PglExcel(BaseModel):
     linhas: list[int] = Field(default_factory=list, max_length=50000)
     colunas: list[str] = Field(default_factory=list, max_length=200)
@@ -10813,8 +11304,10 @@ def pgl_relatorio_excel(tipo: str, body: PglExcel, user: dict[str, Any] = Depend
 # Cada proforma e um arquivo em embarques/proformas/<pid>.json; edicao em lote com revisao por celula (duas pessoas
 # na mesma proforma: a celula que a outra mudou depois volta como conflito, o resto entra).
 # ---------------------------------------------------------------------------
+# relatorio de LI da PGL (26/11/2026): os arquivos que o fluxo "NexxusDoc - LI PGL" grava ficam na pasta do sistema
 PF_BASE = proforma.Base(SHARED_ROOT.parent.parent / "Controle de Conferência - BL" / "1. PLATAFORMAS", EMB_DIR / "proforma_base",
-                        log=lambda m: print(m, flush=True))
+                        log=lambda m: print(m, flush=True), pgl_dir=SHARED_ROOT)
+LI_PGL_FILE = SHARED_ROOT / "nexxusdoc_pgl_li_n8n.json"   # estado do fluxo de LI (so o n8n escreve)
 PF_STORE = proforma.Proformas(EMB_DIR / "proformas")
 
 
@@ -10875,11 +11368,23 @@ def proformas_create(body: ProformaNova, user: dict[str, Any] = Depends(current_
     pasta = EMB_RAIZ / proc.get("rel", "")
     if not Path(_long(pasta)).is_dir():
         raise HTTPException(409, "A pasta do processo não está disponível neste computador (precisa do Google Drive para computador).")
-    arqs = embarques.arquivos_classificados(proc)
-    resumo = embarques.resumir(proc)
+    jr = proc.get("op") == "JR 286"
+    arqs = [] if jr else embarques.arquivos_classificados(proc)
+    resumo = {"modal": "", "numero": proc.get("nome", "")} if jr else embarques.resumir(proc)
     cab = {"invoice": "Mixed Files", "exp": "-", "data": datetime.now().strftime("%d/%m/%Y"), "bl": "",
            "modal": "AF" if resumo.get("modal") == "Aéreo" else "VL"}
-    if body.origem == "pasta":
+    if jr:  # licenciado JR 286 (26/11/2026): linhas da Invoice da JR no lugar da TCCI da Nike
+        cis = [c for c in (proc.get("jr") or {}).get("cis", []) if not c.get("erros")]
+        if not cis:
+            raise HTTPException(409, "Ainda não há Invoice da JR lida sem pendência nesta pasta. "
+                                     "Confira a ficha do processo (PDF a conferir) ou aguarde a leitura.")
+        linhas, rel = proforma.montar_jr(cis, PF_BASE)
+        pend = len((proc.get("jr") or {}).get("cis", [])) - len(cis)
+        if pend:
+            rel["avisos"].append(f"{pend} Invoice(s) com leitura a conferir ficaram fora da proforma (veja a ficha).")
+        cab["invoice"] = "JR 286"
+        rel["origem"] = "sistema"
+    elif body.origem == "pasta":
         profs = sorted([f for f in arqs if f["tipo"] == "proforma" and f["nome"].lower().endswith((".xlsx", ".xlsm"))], key=lambda f: f.get("mod", ""))
         if not profs:
             raise HTTPException(409, "Não há proforma em Excel na pasta deste processo.")
@@ -10895,7 +11400,7 @@ def proformas_create(body: ProformaNova, user: dict[str, Any] = Depends(current_
             raise HTTPException(409, "Ainda não há TCCI (fatura da Nike) legível na pasta deste processo. "
                                      "Assim que a equipe salvar as TCCIs, a proforma pode ser montada.")
         bl = next((f["dados"] for f in arqs if f["tipo"] == "bl" and isinstance(f.get("dados"), dict)), None)
-        linhas, rel = proforma.montar(resumo, tccis, PF_BASE, bl)
+        linhas, rel = proforma.montar(resumo, tccis, PF_BASE, bl, otr_cntr=_otr().get("cntr") or {})
         cab["bl"] = next((t["doc_transporte"] for t in tccis if t.get("doc_transporte")), "")
         rel["origem"] = "sistema"
     if not cab.get("bl"):

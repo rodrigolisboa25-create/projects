@@ -1,7 +1,7 @@
 /* Visão geral › Rede global de embarques (25/11/2026). Fundo e oceano em azul-petróleo; o lima do sistema marca os dados
    (origens, Brasil, números, filtro ativo). Topo, corpo e faixa em fluxo (nada cobre o título em tela menor). */
 .gl-card{--gl-ink:#e8f1f5;--gl-sub:#9fb6c4;--gl-mute:#7d95a3;--gl-line:#7fb3cf2b;--gl-lime:#d8ff6a;
-  position:relative;height:clamp(660px,calc(100vh - 150px),900px);margin:0 0 20px;border-radius:16px;overflow:hidden;color:var(--gl-ink);
+  position:relative;height:clamp(700px,calc(100vh - 172px),1000px);margin:0 0 20px;border-radius:16px;overflow:hidden;color:var(--gl-ink);
   display:flex;flex-direction:column;gap:14px;padding:20px 24px 14px;
   background:radial-gradient(ellipse 70% 75% at 50% 56%,#0f3047 0%,#0a2133 34%,#051220 66%,#02080e 100%);
   border:1px solid #6fa8c733;box-shadow:0 24px 60px #0008,inset 0 1px 0 #ffffff0d;isolation:isolate}
@@ -305,3 +305,6 @@
 @media (max-height:860px){.gl-left,.gl-kpis{gap:6px}.gl-kpis .gl-kpi strong{font-size:17px}.gl-kpi{padding:6px 12px 7px}.gl-kpi strong{font-size:18px}.gl-kpi em{font-size:10px}.gl-legend{gap:10px}
   .gl-rank li{padding:6px 6px}}
 @media (max-width:1280px){.gl-hint{display:none}.gl-fg select{min-width:118px}}
+/* 26/11/2026: enquanto os dados do globo nao chegam, o quadro diz que esta carregando (antes ficava vazio) */
+.gl-card:empty::after{content:'Carregando a rede de embarques…';position:absolute;inset:0;display:grid;place-items:center;color:#9fb6c4;font-size:14px;letter-spacing:.04em;animation:gl-carrega 1.6s ease-in-out infinite}
+@keyframes gl-carrega{0%,100%{opacity:.45}50%{opacity:1}}

@@ -13,7 +13,7 @@ const COLS = () => P.meta.colunas;
 const isNum = c => c.t === 'num';
 const brDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').reverse().join('/') : (v || '');
 const uid = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join('');
-const OCOR = {tcci: '#3B6FB6', sap: '#5E5A8C', li: '#2E8B57', li_produto: '#7FAF95', otr: '#8A6D3B', bl: '#2F5D8A', rateio: '#9AA6A0', pasta: '#6F8790', manual: '#C9962E'};
+const OCOR = {tcci: '#3B6FB6', sap: '#5E5A8C', li: '#2E8B57', li_produto: '#7FAF95', otr: '#8A6D3B', otr_diario: '#B8925A', ci_jr: '#4F7A8C', bl: '#2F5D8A', rateio: '#9AA6A0', pasta: '#6F8790', manual: '#C9962E'};
 
 function fmt(c, v) {
   if (c.t === 'num') return nf(v, c.d || 0);
@@ -50,7 +50,7 @@ function render() {
     <div class="pf-top">
       <div class="pf-picker"><label>Abrir ou montar a proforma de um processo</label>
         <div class="pf-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="pf-pick" placeholder="Digite o BL, HAWB ou número do processo…" value="${E(P.pick)}" autocomplete="off"></div>
-        ${sug.length ? `<ul class="pf-sug">${sug.map(r => `<li data-pid="${E(r.id)}"><b>${E(r.nome)}</b><span class="em-op" style="--c:${({INLINE: '#2F5D8A', PROMO: '#8A6D3B', AMOSTRAS: '#3D7A5A', ZELUS: '#5E5A8C'})[r.op] || '#777'}">${E(r.op)}</span><small>${E(r.grupo || '')} · ${E((r.criada || '').slice(0, 10).split('-').reverse().join('/'))} · ${r.faturas ? nf(r.faturas) + ' TCCI(s)' : 'sem TCCI lida'}</small>${tem.has(r.id) ? '<em>proforma salva</em>' : ''}</li>`).join('')}</ul>` : ''}
+        ${sug.length ? `<ul class="pf-sug">${sug.map(r => `<li data-pid="${E(r.id)}"><b>${E(r.nome)}</b><span class="em-op" style="--c:${({INLINE: '#2F5D8A', PROMO: '#8A6D3B', AMOSTRAS: '#3D7A5A', ZELUS: '#5E5A8C', 'JR 286': '#4F7A8C'})[r.op] || '#777'}">${E(r.op)}</span><small>${E(r.grupo || '')} · ${E((r.criada || '').slice(0, 10).split('-').reverse().join('/'))} · ${docsN(r)}</small>${tem.has(r.id) ? '<em>proforma salva</em>' : ''}</li>`).join('')}</ul>` : ''}
       </div>
       <div class="pf-base ${b.pronta ? 'ok' : 'warn'}"><b>Base da Ferramenta de Análise</b>
         <span>${b.pronta ? `${E(b.arquivo)} · ${nf((b.linhas || {}).LIs)} LIs, ${nf((b.linhas || {}).TCCI)} linhas de TCCI` : 'ainda não carregada'}${b.rodando ? ` · <i class="pf-spin"></i>${E(b.etapa || 'atualizando')}` : ''}${b.erro ? ` · ${E(b.erro)}` : ''}</span>
@@ -72,11 +72,14 @@ function render() {
   P.el.querySelectorAll('[data-montar]').forEach(b => b.addEventListener('click', () => montar(b.dataset.montar)));
   P.el.querySelector('#pf-abrir-salva')?.addEventListener('click', () => abrir(P.pid));
 }
+const docsN = r => r.op === 'JR 286' ? (r.faturas ? nf(r.faturas) + ' Invoice(s) da JR' : 'nenhuma CI da JR lida ainda')
+  : (r.faturas ? nf(r.faturas) + ' TCCI(s) lida(s)' : 'nenhuma TCCI lida ainda');
 function montarHtml(r, salva) {
-  const temProf = (r.docs || []).includes('proforma');
-  return `<div class="pf-card pf-mount"><header><h3>${E(r.nome)}</h3><span>${E(r.op)} · ${E(r.modal || '')} · ${r.faturas ? nf(r.faturas) + ' TCCI(s) lida(s)' : 'nenhuma TCCI lida ainda'}</span></header>
+  const temProf = (r.docs || []).includes('proforma'), jr = r.op === 'JR 286';
+  return `<div class="pf-card pf-mount"><header><h3>${E(r.nome)}</h3><span>${E(r.op)}${r.modal ? ' · ' + E(r.modal) : ''} · ${docsN(r)}</span></header>
     ${salva ? `<p>Este processo já tem proforma no NexxusDoc.</p><div class="pf-acts"><button type="button" class="pf-btn primary" id="pf-abrir-salva">Abrir a proforma</button></div>` : `
-    <p>O NexxusDoc monta a proforma pelas TCCIs da pasta e completa com a base da Ferramenta de Análise (abertura por tamanho, NCM, descrição, peso líquido e contêiner). O que nenhuma fonte trouxer fica em vermelho para preencher.</p>
+    <p>${jr ? 'O NexxusDoc monta a proforma pelas Invoices da JR (pedido, código Fisia, quantidade, preço, fabricante e pesos) e completa NCM e descrição com a LI do pedido (relatório da PGL). O que nenhuma fonte trouxer fica em vermelho para preencher.'
+      : 'O NexxusDoc monta a proforma pelas TCCIs da pasta e completa com a base da Ferramenta de Análise (abertura por tamanho, NCM, descrição, peso líquido e contêiner). O que nenhuma fonte trouxer fica em vermelho para preencher.'}</p>
     <div class="pf-acts"><button type="button" class="pf-btn primary" data-montar="sistema"${P.busy ? ' disabled' : ''}>${P.busy === 'sistema' ? '<i class="pf-spin"></i>Montando…' : 'Montar pelo sistema'}</button>
       ${temProf ? `<button type="button" class="pf-btn" data-montar="pasta"${P.busy ? ' disabled' : ''}>${P.busy === 'pasta' ? '<i class="pf-spin"></i>Trazendo…' : 'Trazer a proforma da pasta'}</button>` : ''}</div>`}</div>`;
 }
@@ -139,7 +142,7 @@ function renderSheet() {
   P.el.innerHTML = `<div class="pf-wrap pf-sheet-wrap">
     <div class="pf-head">
       <button type="button" class="pf-back" id="pf-back" title="Voltar à lista de proformas">‹</button>
-      <div class="pf-title"><small>${E(d.op)} · ${E(d.modal || '')} · proforma</small><h2>${E(d.processo)}</h2></div>
+      <div class="pf-title"><small>${E(d.op)}${d.modal ? ' · ' + E(d.modal) : ''} · proforma</small><h2>${E(d.processo)}</h2></div>
       <div class="pf-cab">
         ${[['invoice', 'Invoice No'], ['exp', 'EXP No'], ['data', 'Inv Date'], ['bl', 'BL No']].map(([k, l]) => `<label><span>${l}</span><input data-cab="${k}" value="${E(cab[k] || '')}" maxlength="60"></label>`).join('')}
         <label><span>Modal</span><select data-cab="modal"><option value="VL"${cab.modal === 'VL' ? ' selected' : ''}>VL (marítimo)</option><option value="AF"${cab.modal === 'AF' ? ' selected' : ''}>AF (aéreo)</option></select></label>
@@ -151,7 +154,7 @@ function renderSheet() {
       <div><small>Total US$</small><b>${nf(n.total, 2)}</b>${proc.valor_usd != null ? `<em class="${cmp(n.total, proc.valor_usd, .005)}">faturas ${nf(proc.valor_usd, 2)}</em>` : ''}</div>
       <div><small>Peso bruto (kg)</small><b>${nf(n.peso_bruto, 2)}</b>${proc.peso_bruto != null ? `<em class="${cmp(n.peso_bruto, proc.peso_bruto, .01)}">faturas ${nf(proc.peso_bruto, 2)}</em>` : ''}</div>
       <div><small>Peso líquido (kg)</small><b>${nf(n.peso_liq, 2)}</b></div>
-      <div><small>TCCIs</small><b>${nf(n.tccis)}</b>${proc.faturas ? `<em class="${cmp(n.tccis, proc.faturas)}">na pasta ${nf(proc.faturas)}</em>` : ''}</div>
+      <div><small>${d.op === 'JR 286' ? 'CIs da JR' : 'TCCIs'}</small><b>${nf(n.tccis)}</b>${proc.faturas ? `<em class="${cmp(n.tccis, proc.faturas)}">na pasta ${nf(proc.faturas)}</em>` : ''}</div>
       <button type="button" class="pf-pendk ${pend.total ? 'bad' : 'ok'}${P.soPend ? ' on' : ''}" id="pf-pend" title="${E(Object.entries(pend.por_coluna).map(([k, v]) => `${(COLS().find(c => c.k === k) || {}).l}: ${v}`).join(' · ') || 'Nada a preencher')}"><small>Pendências</small><b>${nf(pend.total)}</b><em>${pend.total ? (P.soPend ? 'mostrando só elas' : 'clique para ver') : 'nada a preencher'}</em></button>
     </div>
     ${avisos.length ? `<div class="pf-avisos">${avisos.map(a => `<span>${E(a)}</span>`).join('')}</div>` : ''}

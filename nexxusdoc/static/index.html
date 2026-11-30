@@ -15,20 +15,23 @@
 <script src="/static/budget/resultados.js?v=4" defer></script>
 <link rel="stylesheet" href="/static/query/query.css?v=11">
 <script src="/static/query/query.js?v=15" defer></script>
-<link rel="stylesheet" href="/static/embarques/embarques.css?v=13">
-<script src="/static/embarques/embarques.js?v=16" defer></script>
+<link rel="stylesheet" href="/static/radar/radar.css?v=1">
+<script src="/static/radar/radar.js?v=1" defer></script>
+<link rel="stylesheet" href="/static/embarques/embarques.css?v=15">
+<script src="/static/embarques/embarques.js?v=21" defer></script>
 <link rel="stylesheet" href="/static/embarques/proforma.css?v=1">
-<script src="/static/embarques/proforma.js?v=2" defer></script>
+<script src="/static/embarques/proforma.js?v=4" defer></script>
 <link rel="stylesheet" href="/static/custos/custos.css?v=4">
-<script src="/static/custos/custos.js?v=8" defer></script>
+<script src="/static/custos/custos.js?v=9" defer></script>
 <link rel="stylesheet" href="/static/frete/frete.css?v=3">
-<link rel="stylesheet" href="/static/globo/globo.css?v=20">
+<link rel="stylesheet" href="/static/globo/globo.css?v=22">
 <script src="/static/globo/vendor/globe.gl.min.js?v=2.45.0" defer></script>
 <script src="/static/globo/vendor/topojson-client.min.js?v=3.1.0" defer></script>
-<script src="/static/globo/globo.js?v=29" defer></script>
+<script src="/static/globo/globo_cena.js?v=e4dfdfa2" defer></script>
+<script src="/static/globo/globo.js?v=3348055e" defer></script>
 <script src="/static/frete/frete.js?v=4" defer></script>
-<link rel="stylesheet" href="/static/pgl/relatorios.css?v=2">
-<script src="/static/pgl/relatorios.js?v=3" defer></script>
+<link rel="stylesheet" href="/static/pgl/relatorios.css?v=7">
+<script src="/static/pgl/relatorios.js?v=7" defer></script>
 <link rel="stylesheet" href="/static/levantamento/levantamento.css?v=4">
 <script src="/static/levantamento/levantamento.js?v=4" defer></script>
 <script src="/static/intro/abertura.js?v=3" defer></script>
@@ -57,6 +60,9 @@ header.top{position:sticky;top:0;z-index:15;background:#f4f7ef;border-bottom:1px
 .brand small{display:block;color:#5f6f64;font-size:11px;margin-top:3px;letter-spacing:.3px}
 /* Versão e data da última atualização abaixo do nome (12/11/2026, pedido do usuário: saber se está atualizado) */
 .brand-stack{display:flex;flex-direction:column;gap:1px}
+.brand-row{display:flex;align-items:center;gap:12px}
+.brand-tag{font-size:15px;font-weight:600;color:#3d5a46;letter-spacing:.2px;line-height:22px;padding-left:12px;border-left:1.5px solid #c3d3bd}
+@media(max-width:1280px){.brand-tag{display:none}}
 .brand-ver{font-size:7.5px;line-height:1.1;color:#a3ada6;letter-spacing:0;white-space:nowrap}
 .brand-ver code{font-family:ui-monospace,Consolas,monospace;font-size:7.5px;color:#9aa59d}
 .brand-ver:empty{display:none}
@@ -386,7 +392,11 @@ main{padding:0 28px 32px}
 .step-n svg,.metricicon svg,.hc-ico svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .step b{display:block;color:#fff;font-size:14px}
 .step span{color:#c3cfcc;font-size:12px}
-/* REF. DOCS: botão no hero da Visão geral e modal do universo dos procedimentos */
+/* Matriz documental (antes REF. DOCS): botão no cabeçalho da Visão geral e modal do universo dos procedimentos */
+.home-head{align-items:center;padding:18px 0 16px}
+.home-head .refdocs-btn{position:relative;right:auto;top:auto;transform:none;flex:none}
+.home-head .refdocs-btn b{font-size:15px;letter-spacing:.14em;line-height:1}
+.home-head .refdocs-btn>span{display:flex;align-items:center;align-self:stretch}
 .refdocs-btn{position:absolute;z-index:1;right:120px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:14px;padding:14px 22px 14px 14px;border-radius:16px;cursor:pointer;color:#fff;font-family:inherit;text-align:left;
   background:linear-gradient(135deg,#06110bcc,#0b1d12cc);border:1px solid #b5dc3c80;box-shadow:0 0 0 1px #ffffff10 inset,0 12px 40px #0009,0 0 40px #b5dc3c33;backdrop-filter:blur(6px);transition:box-shadow .25s,border-color .25s}
 .refdocs-btn:hover{border-color:#d8ff6a;box-shadow:0 0 0 1px #ffffff18 inset,0 12px 40px #0009,0 0 60px #b5dc3c66}
@@ -1567,7 +1577,7 @@ td.rx-col{text-align:center}
       <img src="/static/assets/nexxusdoc.svg" alt="">
     </div>
     <div class="boot-brand"><b>NexxusDoc</b></div>
-    <div class="boot-area"><span></span>Sua Area<span></span></div>
+    <div class="boot-area"><span></span>Inteligência Logística<span></span></div>
     <p class="boot-title" id="boot-title">Verificando sua conta…</p>
     <div class="boot-bar"><i id="boot-bar"></i></div>
   </div>
@@ -1595,7 +1605,7 @@ td.rx-col{text-align:center}
 
 <div id="app-shell" class="hidden">
 <header class="top">
-  <div class="brand"><div class="brand-stack"><b>Nexxus<i>Doc</i></b><span class="brand-ver" id="brand-ver" title="Versão instalada neste computador e quando ela entrou"></span></div></div>
+  <div class="brand"><div class="brand-stack"><div class="brand-row"><b>Nexxus<i>Doc</i></b><span class="brand-tag">Inteligência Logística</span></div><span class="brand-ver" id="brand-ver" title="Versão instalada neste computador e quando ela entrou"></span></div></div>
   <div class="pagesel" id="pagesel">
   <nav class="nav pagesel-menu" id="pagesel-menu" aria-label="Páginas do NexxusDoc">
     <button data-page="home" class="active"><svg class="navicon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>Visão geral</button>
@@ -1621,18 +1631,11 @@ td.rx-col{text-align:center}
 <main><div class="content">
 
 <section id="page-home">
-  <div class="pagehead"><div><div class="eyebrow">Central de operações</div><h1>NexxusDoc</h1><p>Conhecimento operacional estruturado, revisável e acessível à equipe.</p></div></div>
-  <div class="hero">
-    <button class="refdocs-btn" type="button" id="refdocs-open" title="Mapa visual dos processos da área e de como se relacionam"><svg class="rdb-ico" viewBox="0 0 54 54" aria-hidden="true"><defs><radialGradient id="rdb-core"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#d8ff6a"/><stop offset="1" stop-color="#d8ff6a" stop-opacity="0"/></radialGradient></defs><circle cx="27" cy="27" r="12" fill="url(#rdb-core)"/><ellipse cx="27" cy="27" rx="24" ry="10" stroke="#b5dc3c66" fill="none"/><ellipse cx="27" cy="27" rx="16" ry="22" stroke="#4cc9f055" fill="none" transform="rotate(35 27 27)"/><g class="rdb-orb"><circle cx="51" cy="27" r="2.6" fill="#35e3c4"/></g><g class="rdb-orb2"><circle cx="27" cy="5" r="2.2" fill="#f4b740"/></g></svg><span><b>REF. DOCS</b><small>Universo dos procedimentos</small></span></button>
-    <div class="eyebrow">Preservar o conhecimento da área</div>
-    <h2>Transforme a experiência da equipe em processos claros.</h2>
-    <p>O NexxusDoc conduz uma entrevista guiada, faz uma pergunta por vez, registra controles e exceções e gera o documento em PDF para revisão do responsável.</p>
-    <div class="hero-actions">
-      <button class="primary" data-go="interview">Criar procedimento</button>
-      <button class="secondary" data-go="review">Enviar documento</button>
-      <button class="secondary" data-go="consult">Consultas gerais</button>
-    </div>
-  </div>
+  <!-- Cabeçalho da Visão geral (26/11/2026, pedido do usuário: página voltada ao globo; o quadro verde com os atalhos
+       saiu e o botão do universo dos procedimentos, agora MATRIZ DOCUMENTAL, foi para o cabeçalho) -->
+  <div class="pagehead home-head"><div><div class="eyebrow">Central de operações</div><h1>NexxusDoc</h1><p>Rede global de embarques: de onde vêm as cargas até o Brasil, com processos, contêineres, peso e as próximas chegadas.</p></div>
+    <div class="home-acts"><button class="radar-btn" type="button" id="radar-open" title="Boletim semanal de Inteligência Logística: notícias, fretes, câmbio, clima e nossos embarques"><span class="rad-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 8h7M7 11h7M7 14h4"/></svg><i></i></span><span><b>RADAR SEMANAL <span class="rad-novo">NOVO</span></b><span class="rad-ed">Boletim de Inteligência Logística</span></span></button>
+    <button class="refdocs-btn" type="button" id="refdocs-open" title="Mapa visual dos processos da área e de como se relacionam"><svg class="rdb-ico" viewBox="0 0 54 54" aria-hidden="true"><defs><radialGradient id="rdb-core"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#d8ff6a"/><stop offset="1" stop-color="#d8ff6a" stop-opacity="0"/></radialGradient></defs><circle cx="27" cy="27" r="12" fill="url(#rdb-core)"/><ellipse cx="27" cy="27" rx="24" ry="10" stroke="#b5dc3c66" fill="none"/><ellipse cx="27" cy="27" rx="16" ry="22" stroke="#4cc9f055" fill="none" transform="rotate(35 27 27)"/><g class="rdb-orb"><circle cx="51" cy="27" r="2.6" fill="#35e3c4"/></g><g class="rdb-orb2"><circle cx="27" cy="5" r="2.2" fill="#f4b740"/></g></svg><span><b>MATRIZ DOCUMENTAL</b></span></button></div></div>
   <!-- Globo da rede de embarques (25/11/2026, pedido do usuário: no lugar de tudo que ficava abaixo do quadro verde) -->
   <section class="gl-card" id="home-globe" aria-label="Rede global de embarques"></section>
   <!-- Quadros antigos da Visão geral: escondidos (o código ainda os preenche; saem de vez quando o globo for aprovado) -->
@@ -1709,7 +1712,7 @@ td.rx-col{text-align:center}
         <div class="link-grid">
           <div class="field"><label for="link-kind">Tipo</label><select id="link-kind"><option value="planilha">Planilha (Excel / Google Planilhas)</option><option value="documento">Documento (Word / Google Docs)</option><option value="sistema">Sistema interno / ERP</option><option value="relatorio">Relatório</option><option value="pasta">Pasta</option><option value="link">Outro link</option></select></div>
           <div class="field"><label for="link-name">Nome</label><input id="link-name" placeholder="Ex.: Planilha de conciliação bancária" required></div>
-          <div class="field wide"><label for="link-location">Link ou caminho</label><input id="link-location" placeholder="https://docs.google.com/… ou G:\Drives compartilhados\Sua Area"></div>
+          <div class="field wide"><label for="link-location">Link ou caminho</label><input id="link-location" placeholder="https://docs.google.com/… ou G:\Drives compartilhados\…"></div>
           <div class="field wide"><label for="link-description">Para que serve (opcional)</label><input id="link-description" placeholder="Ex.: usada no passo 3 para conferir os saldos"></div>
         </div>
         <div class="formactions" style="margin-top:10px"><button class="primary" type="submit">Vincular</button><button class="secondary" type="button" id="link-cancel">Cancelar</button><span id="link-status" class="status"></span></div>
@@ -2108,7 +2111,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-vpn-rechec
 setInterval(()=>{if(!$('page-chat').classList.contains('hidden')||!$('page-revise').classList.contains('hidden'))checkVpn()},20000);
 
 /* Navegação: rótulos do menu viram <span> (ocultáveis em telas estreitas) e ganham dica ao passar o mouse */
-const PAGE_DESC={home:'Resumo, pendências e REF. DOCS',chat:'Criar, enviar e consultar documentos',docs:'Lista, aprovação e Fluxo As Is',
+const PAGE_DESC={home:'Rede global de embarques e Matriz documental',chat:'Criar, enviar e consultar documentos',docs:'Lista, aprovação e Fluxo As Is',
   automation:'Potencial de automação e SAP',query:'Tabelas do BigQuery por procedimento',pgl:'Processos do prestador terceirizado',embarques:'Pastas de embarque e pré-conferência',custos:'Custo por processo e layout das MIROs',budget:'Orçamento Inbound e cenários',config:'Perfil, acessos e sistema'};
 document.querySelectorAll('.nav button').forEach(b=>{
   [...b.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).forEach(n=>{const s=document.createElement('span');s.className='nav-label';s.textContent=n.textContent;n.replaceWith(s)});
@@ -2672,8 +2675,8 @@ $('refdocs-open').addEventListener('click',openRefDocs);
 async function openRefDocs(){
   if($('refdocs'))return;
   const root=document.createElement('div');root.id='refdocs';
-  root.innerHTML=`<div class="rd-backdrop"></div><div class="rd-modal" role="dialog" aria-label="REF. DOCS: universo dos procedimentos"><canvas id="rd-canvas"></canvas>
-    <div class="rd-top"><span class="rd-badge">REF. DOCS</span><div class="rd-title"><b>Universo dos procedimentos</b><small id="rd-sub">Carregando…</small></div><div class="rd-stats" id="rd-stats"></div>
+  root.innerHTML=`<div class="rd-backdrop"></div><div class="rd-modal" role="dialog" aria-label="Matriz documental: universo dos procedimentos"><canvas id="rd-canvas"></canvas>
+    <div class="rd-top"><span class="rd-badge">MATRIZ DOCUMENTAL</span><div class="rd-title"><b>Universo dos procedimentos</b><small id="rd-sub">Carregando…</small></div><div class="rd-stats" id="rd-stats"></div>
       <div class="rd-units" id="rd-units" role="group" aria-label="Unidade de negócio"><button type="button" data-u="">Todas</button><button type="button" data-u="Fisia" style="--c:${BU_COLORS.Fisia}"><i></i>Fisia</button><button type="button" data-u="Centauro" style="--c:${BU_COLORS.Centauro}"><i></i>Centauro</button></div>
       <div class="rd-flowg"><button class="rd-flow" id="rd-flow" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c3-6 6-6 9 0s6 6 9 0"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="17" r="1.6"/><path d="M8 5h8l-2-2M16 5l-2 2"/></svg><span id="rd-flow-l">${esc(flowText().button)}</span></button>
         <button class="rd-lang" id="rd-lang" type="button" aria-haspopup="menu" aria-expanded="false" title="${esc(flowText().langTip)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.6 3.2 14.4 0 18M12 3c-3.2 3.6-3.2 14.4 0 18"/></svg></button>
@@ -2904,13 +2907,13 @@ async function openRefDocs(){
 // Traduções da apresentação: static/apresentacao/idiomas.js.
 const FLOW_TEXT={
   pt:{button:'Fluxo de importação',back:'Voltar ao universo',title:'Fluxo de importação: Fisia e Centauro',name:'Português',sub:'Brasil',
-      kicker:'REF. DOCS · Fluxo de importação',pick:'Escolha o idioma da apresentação',start:'Iniciar apresentação',
+      kicker:'Matriz documental · Fluxo de importação',pick:'Escolha o idioma da apresentação',start:'Iniciar apresentação',
       note:'Os documentos e manuais abertos pela apresentação continuam em português.',langTip:'Idioma da apresentação'},
   en:{button:'Import flow',back:'Back to the universe',title:'Import flow: Fisia and Centauro',name:'English',sub:'United States',
-      kicker:'REF. DOCS · Import flow',pick:'Choose the presentation language',start:'Start presentation',
+      kicker:'Document matrix · Import flow',pick:'Choose the presentation language',start:'Start presentation',
       note:'Documents and manuals opened from the presentation remain in Portuguese.',langTip:'Presentation language'},
   es:{button:'Flujo de importación',back:'Volver al universo',title:'Flujo de importación: Fisia y Centauro',name:'Español',sub:'Latinoamérica',
-      kicker:'REF. DOCS · Flujo de importación',pick:'Elija el idioma de la presentación',start:'Iniciar presentación',
+      kicker:'Matriz documental · Flujo de importación',pick:'Elija el idioma de la presentación',start:'Iniciar presentación',
       note:'Los documentos y manuales abiertos desde la presentación siguen en portugués.',langTip:'Idioma de la presentación'}};
 // bandeiras desenhadas (SVG próprio, nunca emoji): Brasil, Estados Unidos e Espanha (símbolo usual do idioma espanhol)
 const FLOW_FLAGS={
@@ -2919,7 +2922,7 @@ const FLOW_FLAGS={
     +'<rect width="13" height="10.77" fill="#3c3b6e"/>'+[[2,2],[5,2],[8,2],[11,2],[3.5,4.4],[6.5,4.4],[9.5,4.4],[2,6.8],[5,6.8],[8,6.8],[11,6.8],[3.5,9.1],[6.5,9.1],[9.5,9.1]].filter(([,y])=>y<10).map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".62" fill="#fff"/>`).join(''),
   es:'<rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/><rect x="7" y="7.6" width="3.4" height="4.8" rx=".8" fill="#ad1519" opacity=".85"/>'};
 const flowFlag=l=>`<svg class="flag" viewBox="0 0 30 20" aria-hidden="true">${FLOW_FLAGS[l]||''}</svg>`;
-const FLOW_DECK_REV='20261028g';
+const FLOW_DECK_REV='20261126a';
 function flowSaved(){try{const l=localStorage.getItem('nexus.flow.lang');return FLOW_TEXT[l]?l:''}catch{return ''}}
 function flowLang(){return flowSaved()||'pt'}
 function flowText(){return FLOW_TEXT[flowLang()]}
@@ -4501,7 +4504,7 @@ async function preloadAll(user){
     ['Documentos',()=>loadDocuments().then(()=>markLoaded('docs'))],
     ['Automação',()=>loadAutomation().then(()=>markLoaded('automation'))],
     ['PGL',()=>loadPgl().then(()=>markLoaded('pgl'))],
-    ['REF. DOCS',()=>api('/api/refdocs').then(d=>{state.refdocs=d})],
+    ['Matriz documental',()=>api('/api/refdocs').then(d=>{state.refdocs=d})],
     // arquivos da apresentação do fluxo de importação (com a versão no endereço): ficam guardados no navegador e ela
     // abre sem baixar nada na hora do clique
     ['Apresentação',()=>Promise.all(['base.css','animations.css','tema-nexxusdoc.css','idiomas.js','fluxo_importacao.js',
@@ -4509,6 +4512,7 @@ async function preloadAll(user){
     // Páginas com módulo próprio (24/11/2026, pedido do usuário: nenhuma página carrega no clique): os dados chegam aqui,
     // na tela de carregamento; no clique a página só é desenhada
     ['Embarques',()=>window.nexusEmb?.load()],
+    ['Radar semanal',()=>window.nexusRadar?.botao()],
     // globo da Visão geral montado aqui (dados, mapa e WebGL); ao entrar na página só a animação começa. Espera o
     // script (a biblioteca do globo é grande e pode chegar depois do início do pré-carregamento)
     ['Globo dos embarques',async()=>{for(let i=0;i<150&&!window.nexusGlobo;i++)await new Promise(r=>setTimeout(r,100));
@@ -4672,11 +4676,11 @@ setInterval(()=>{if(state.user&&!document.hidden){loadDocuments();refreshIntervi
 
 /* Busca global (Ctrl+K): páginas, documentos, processos da área, PGL e documentação técnica */
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-const GS_PAGES=[['Visão geral','Resumo, pendências e REF. DOCS','home'],['Chat Nexxus · Criar procedimento','Entrevista para um POP','chat:interview'],
+const GS_PAGES=[['Visão geral','Rede global de embarques e Matriz documental','home'],['Chat Nexxus · Criar procedimento','Entrevista para um POP','chat:interview'],
   ['Chat Nexxus · Enviar documento','Guarda documentos que você já tem (com aviso de revisão) ou revisa no novo padrão','chat:review'],
   ['Chat Nexxus · Consultas gerais','Pergunte sobre processos e o uso do sistema','chat:consult'],['Documentos','Biblioteca, aprovação e lista mestra','docs'],
   ['Mapa de automação','Oportunidades e transações SAP','automation'],['PGL','Processos executados pela PGL','pgl'],['Embarques','Pastas de embarque, documentos e pré-conferência','embarques'],['Custos','Custo por processo pelas MIROs e montagem do layout','custos'],['Custos · Frete internacional','Faturas da Asia Shipping e da DMS conferidas pelo BID','custos:frete'],
-  ['REF. DOCS','Universo dos procedimentos da área','refdocs'],['Configurações · Meu perfil','Seus dados e pasta dos documentos','config:profile'],
+  ['Matriz documental','Universo dos procedimentos da área','refdocs'],['Configurações · Meu perfil','Seus dados e pasta dos documentos','config:profile'],
   ['Configurações · Notificações','Avisos do Windows','config:notifications'],
   ['Configurações · Revisão e e-mails','Revisão periódica e e-mail de aprovado','config:approval'],['Configurações · Status do sistema','Conflitos do Drive e auditoria','config:system'],
   ['Configurações · Health System','Monitoramento em tempo real','config:health'],['Configurações · Tour guiado','Rever o passeio pelo sistema','config:tour'],
@@ -5019,7 +5023,7 @@ $('docs-search-form').addEventListener('submit',async e=>{
 (()=>{
 const root=document.createElement('div');root.className='tour-root';root.hidden=true;document.body.appendChild(root);
 const FLOW=[['chat','Entrevista'],['docs','Documento e aprovação'],['automation','Automação'],['pgl','PGL']];
-const PATH=[['home','Visão geral','pendências e REF. DOCS'],['chat','Chat Nexxus','entrevista com o agente'],['docs','Documentos','PDF, Drive e aprovação'],
+const PATH=[['home','Visão geral','embarques e Matriz documental'],['chat','Chat Nexxus','entrevista com o agente'],['docs','Documentos','PDF, Drive e aprovação'],
   ['automation','Automação','oportunidades e SAP'],['pgl','PGL','prestador e SLA']];
 const TIP_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/></svg>';
 const PAUSE_SVG='<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
@@ -5030,17 +5034,18 @@ const STEPS=[
  {page:'home',sel:'.account',icon:'home',kicker:'Topo da tela',title:'Busca e notificações',
   text:'<b>Buscar</b> (ou <b>Ctrl+K</b>) procura até no texto dos documentos, e o clique abre o próprio documento. O <b>sino</b> reúne o que depende de você.',
   userText:'<b>Buscar</b> (ou <b>Ctrl+K</b>) procura até no texto dos documentos, e o clique abre o próprio documento. O <b>sino</b> reúne o que é seu.',
-  tip:'O número no sino mostra só o que você ainda não viu.'}, {page:'home',sel:'.hero',icon:'home',kicker:'Visão geral',title:'Comece por aqui',
-  text:'Os atalhos levam direto ao Chat Nexxus: <b>Criar procedimento</b> (POP), <b>Enviar documento</b> (até 5 documentos que você já tem: guardar como estão ou revisar no novo padrão) e <b>Consultas gerais</b> (perguntas sobre processos e o próprio sistema).',
-  tip:'Documentos só nascem pela entrevista com o agente: não existe formulário manual.'},
- {page:'home',sel:'#refdocs-open',icon:'home',kicker:'Visão geral',title:'REF. DOCS',
-  text:'O universo dos procedimentos da área: cada fase da importação é uma galáxia e cada processo, uma estrela (documentado, com manual ou sem documento). Os pontos em volta são os vínculos com a PGL, transações SAP e controles de auditoria. Clique num processo para abrir os documentos dele em outra aba ou começar a documentá-lo. O botão <b>Fluxo de importação</b> abre a apresentação da jornada Fisia × Centauro em português, inglês ou espanhol; o globo ao lado troca o idioma.',
+  tip:'O número no sino mostra só o que você ainda não viu.'},
+ {page:'home',sel:'#radar-open',icon:'home',kicker:'Visão geral',title:'Radar semanal',
+  text:'O boletim de Inteligência Logística: notícias da semana com estrelas, fretes, câmbio, clima e os nossos embarques.',
+  tip:'Notícias toda segunda; números e clima, todo dia.'},
+ {page:'home',sel:'#refdocs-open',icon:'home',kicker:'Visão geral',title:'Matriz documental',
+  text:'O universo dos procedimentos da área: cada fase é uma galáxia e cada processo, uma estrela. Clique num processo para abrir os documentos ou documentá-lo.',
   tip:'Role para aproximar, arraste para navegar, clique no espaço vazio para centralizar e use a busca no topo do universo.'},
- {page:'home',group:'refdocs',before:openRd,sel:'#refdocs .rd-modal',icon:'home',kicker:'REF. DOCS',title:'Universo dos procedimentos',
+ {page:'home',group:'refdocs',before:openRd,sel:'#refdocs .rd-modal',icon:'home',kicker:'Matriz documental',title:'Universo dos procedimentos',
   text:'Cada fase da importação é uma galáxia e cada processo, uma estrela: <b>verde-limão</b> = documentado no NexxusDoc, <b>ciano</b> = manual existente, <b>cinza</b> = sem documento. No topo ficam a unidade (Fisia ou Centauro), a busca de processos e o botão da apresentação; a legenda explica as cores e os vínculos (PGL, transações SAP e controles).'},
- {page:'home',group:'refdocs',before:rdCard,sel:'#rd-panel.open',icon:'home',kicker:'REF. DOCS',title:'Card do processo',
+ {page:'home',group:'refdocs',before:rdCard,sel:'#rd-panel.open',icon:'home',kicker:'Matriz documental',title:'Card do processo',
   text:'Clique numa estrela (ou busque pelo nome) e abre o card do processo: fase, situação da documentação, os documentos e manuais com link, os vínculos com a PGL, transações SAP e controles de auditoria, os processos ligados e as ações (abrir o PDF, documentar no NexxusDoc ou revisar o manual).'},
- {page:'home',group:'refdocs',before:rdDeck,sel:'#refdocs .rd-deck',icon:'home',kicker:'REF. DOCS',title:'Apresentação do fluxo de importação',
+ {page:'home',group:'refdocs',before:rdDeck,sel:'#refdocs .rd-deck',icon:'home',kicker:'Matriz documental',title:'Apresentação do fluxo de importação',
   text:'O botão <b>Fluxo de importação</b> abre a apresentação da jornada Fisia × Centauro: lead time, a rota no mapa até os CDs, as fases, o comparativo e a documentação de cada etapa. Ela passa sozinha; clique numa etapa para ver os processos e abrir o documento. O globo ao lado do botão troca o idioma (português, inglês ou espanhol).'},
  {page:'home',sel:'#home-globe',icon:'home',kicker:'Visão geral',title:'Rede global de embarques',
   text:'De onde vêm os embarques até o Brasil, com os dados de Embarques e da PGL. Clique num país (ou no Brasil) para ver o detalhe.',
@@ -5105,13 +5110,13 @@ const STEPS=[
   text:'Os cards começam recolhidos. Clique em <b>Mostrar cards</b> para ver a grade; em cada card, <b>Documentar no NexxusDoc</b> já abre a entrevista com os dados da PGL.'},
  {page:'pgl',before:()=>setPglView('rel'),sel:'#pgl-rel .pr-tabs',ready:()=>Boolean(document.querySelector('#pgl-rel .pr-tabs,#pgl-rel .pr-empty')),icon:'pgl',stage:3,kicker:'PGL',title:'Relatórios da PGL',
   text:'O follow-up que a PGL manda por e-mail, lido sozinho: uma aba por relatório, com números, gráficos e a planilha completa.',
-  tip:'Clique num número ou gráfico para filtrar a planilha.'},
+  tip:'Na Fisia, a programação do CD e Season & Division têm Ver tabela e Excel.'},
  {page:'embarques',sel:'#page-embarques .em-head',ready:()=>Boolean(document.querySelector('#page-embarques .em-head,#page-embarques .em-empty')),icon:'pgl',stage:3,kicker:'Embarques',title:'Pastas de embarque',
-  text:'Cada pasta de Sua Area › Processos, lida sozinha, com a pré-conferência e as faturas conferidas com o OTR Nike.',
-  tip:'Clique num processo para ver a ficha; <b>Relatórios</b> e <b>Planilha proforma</b> ficam nas abas.'},
+  text:'Cada pasta de Sua Area › Processos, lida sozinha, com a pré-conferência (Nike pelo OTR, JR 286 pela CI e o PL).',
+  tip:'Clique num processo para ver a ficha; Relatórios e Planilha proforma ficam nas abas.'},
  {page:'custos',sel:'#page-custos .cu-head',before:()=>window.nexusCustos?.aba('lista'),ready:()=>Boolean(document.querySelector('#page-custos .cu-head,#page-custos .cu-empty')),icon:'budget',stage:3,kicker:'Custos',title:'Custos por processo',
   text:'O custo de cada importação pelas MIROs da PGL, ligado a Embarques e ao FUP.',
-  tip:'Em <b>Montar layout</b>, o sistema gera a MIRO no formato da PGL.'},
+  tip:'Em Montar layout, o sistema gera a MIRO no formato da PGL.'},
  {page:'custos',sel:'#page-custos .fr-bid',before:()=>window.nexusCustos?.aba('frete'),ready:()=>Boolean(document.querySelector('#page-custos .fr-bid,#page-custos #fr-root .cu-empty')),icon:'budget',stage:3,kicker:'Custos',title:'Frete internacional',
   text:'As faturas da Asia Shipping e da DMS chegam do e-mail e são conferidas com o BID mais recente.',
   tip:'Clique na fatura para ver cada cobrança e dar o ok no sistema (nenhum e-mail é enviado).'},
@@ -5133,7 +5138,7 @@ const STEPS=[
   tip:'Só o computador do master altera acessos: o cadastro é assinado por ele, e mudança feita direto na pasta do Drive é ignorada e desfeita.'},
  {page:'config',pane:'roteiro',master:true,sel:'#rt-list',icon:'pane-roteiro',kicker:'Configurações',title:'Roteiro de perguntas',
   text:'Só para o master: o que todo procedimento precisa deixar claro para a análise de automação e melhoria (unidade, tempo, volume, pessoas, sistemas, transações SAP, dados, prazo e outros). Cada item tem um nome e a intenção; o agente formula a pergunta. Na revisão, ele só pergunta o que não está no documento nem nas respostas, um item por vez.',
-  tip:'Desmarque <b>Ativo</b> para pausar um item. <b>Restaurar padrão</b> volta ao roteiro original (a versão atual fica nos backups).'},
+  tip:'Desmarque Ativo para pausar um item. Restaurar padrão volta ao roteiro original (a versão atual fica nos backups).'},
  {page:'config',pane:'health',sel:'#settings-health',ready:()=>Boolean($('hs-chart')&&(state.user?.role!=='master'||$('hs-prot')?.children.length)),icon:'pane-health',kicker:'Configurações',title:'Health System',
   text:'Monitoramento em tempo real: status geral, VPN, servidor do n8n, Google Drive e servidor local, além da latência do agente por hora e por dia, com gráfico, e do uso do sistema pela equipe. Para o master, o quadro <b>Proteção dos dados</b> mostra o cadastro assinado e o backup diário de todo o sistema (com <b>Fazer backup agora</b>).',
   tip:'Se o agente estiver lento ou fora do ar, comece por aqui: cada item diz o que está errado.'},

@@ -34,7 +34,7 @@ function kmAr(lat, lng) {
 }
 const kmDe = (pais, modal) => !PAIS[pais] ? 0 : modal === 'Aéreo' ? kmAr(PAIS[pais][0], PAIS[pais][1]) : (KM_MAR[pais] || 0);
 // vista padrão: Ásia e Europa, onde estão quase todas as origens (pedido do usuário); a câmera balança em volta dela
-const HOME = {lat: 24, lng: 76, altitude: 2.25};
+const HOME = {lat: 24, lng: 76, altitude: 1.95};  // 26/11/2026: câmera mais perto (globo maior, pedido do usuário)
 const DEST = {Marítimo: {lat: -23.96, lng: -46.30, nome: 'Porto de Santos'}, 'Aéreo': {lat: -22.6, lng: -47.2, nome: 'Brasil'}};
 // Embarques: andamento na PGL e situação da conferência (mesmos nomes e cores da página Embarques)
 const FASE = {transito: ['Em trânsito', '#2F7FB8'], no_brasil: ['Aguardando desembaraço', '#C9962E'], desembaracado: ['Aguardando entrega', '#7B61C9'],
@@ -43,7 +43,7 @@ const SIT = {ok: ['Conferido', '#2E8B57'], checklist: ['Checklist pendente', '#C
              incompleto: ['Em montagem', '#5B7C99'], sem_conferencia: ['Sem conferência', '#97A39D'], historico: ['Antes de 2025', '#B7C0BB']};
 const COR = {mar: '#4cc9f0', aer: '#f4b740', lime: '#b5dc3c', hi: '#e2ff7a', baixo: '#4a8f3c'};
 const OPS = ['INLINE', 'AMOSTRAS', 'PROMO', 'ZELUS'];
-const S = {data: null, el: null, g: null, feats: null, f: {per: '12m', un: '', op: '', modal: ''}, agg: null, sel: null, hover: null,
+const S = {data: null, el: null, g: null, feats: null, f: {per: '12m', mes: '', un: '', op: '', modal: ''}, agg: null, sel: null, hover: null,
            flash: null, started: false, running: false, loop: 0, sway: true, swayT: 0, idleAt: 0, ro: null, pulse: 0, span: {}};
 
 const E = s => (window.esc ? esc(s == null ? '' : String(s)) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]));
@@ -63,7 +63,27 @@ async function preload() { if (!S.data) S.data = await api('/api/visao/globo'); 
 function ymAgo(n) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
 function anos() { return [...new Set((S.data.totais || []).map(t => t[1].slice(0, 4)))].sort().reverse().slice(0, 3); }
 // meses futuros ficam de fora (o FUP às vezes traz data de embarque prevista)
-function noPer(ym) { const p = S.f.per; return ym <= ymAgo(0) && (p === 'tudo' ? true : p === '12m' ? ym >= ymAgo(11) : ym.startsWith(p)); }
+function noPer(ym) {
+  const p = S.f.per;
+  if (S.f.mes) return ym === S.f.mes && ym <= ymAgo(0);
+  return ym <= ymAgo(0) && (p === 'tudo' ? true : p === '12m' ? ym >= ymAgo(11) : ym.startsWith(p));
+}
+// Filtro de mês (26/11/2026, pedido do usuário): acompanha o período: um ano = só os meses daquele ano (até o mês atual);
+// últimos 12 meses = esses 12 meses; tudo = sem escolha de mês
+function mesesDoPer() {
+  const p = S.f.per, out = [];
+  if (p === 'tudo') return out;
+  if (p === '12m') { for (let i = 11; i >= 0; i--) out.push(ymAgo(i)); return out; }
+  for (let m = 1; m <= 12; m++) { const ym = `${p}-${String(m).padStart(2, '0')}`; if (ym <= ymAgo(0)) out.push(ym); }
+  return out;
+}
+const rotMes = ym => `${MES[+ym.slice(5) - 1]}/${ym.slice(2, 4)}`;
+function mesSelect() {
+  const ms = mesesDoPer(), on = S.f.mes ? ' on' : '';
+  return `<label class="gl-fg" id="gl-fmes"><small>Mês</small><select data-k="mes" class="${on}"${ms.length ? '' : ' disabled'}>`
+    + [['', ms.length ? 'Todos' : '-'], ...ms.map(ym => [ym, rotMes(ym)])].map(([v, tx]) => `<option value="${v}"${S.f.mes === v ? ' selected' : ''}>${tx}</option>`).join('')
+    + '</select></label>';
+}
 const passa = (ym, op, modal, un) => noPer(ym) && (!S.f.op || op === S.f.op) && (!S.f.modal || modal === S.f.modal) && (!S.f.un || un === S.f.un);
 // linha da rota: [país, mês, operação, modal, tipo, situação, fase PGL, unidade, processos, valor, unidades, peso,
 // contêineres, dias trânsito (soma, qtd), desembaraço, entrega, total]
@@ -97,10 +117,10 @@ const chegadas = pais => (S.data.a_chegar || []).filter(c => (pais === 'Brasil' 
   && (!S.f.modal || c.modal === S.f.modal) && (!S.f.un || c.un === S.f.un));
 
 // ------------------------------------------------------------------ montagem
-function perLabel() { return S.f.per === '12m' ? 'nos últimos 12 meses' : S.f.per === 'tudo' ? 'desde 2022' : `em ${S.f.per}`; }
+function perLabel() { return S.f.mes ? `em ${rotMes(S.f.mes)}` : S.f.per === '12m' ? 'nos últimos 12 meses' : S.f.per === 'tudo' ? 'desde 2022' : `em ${S.f.per}`; }
 function shell() {
   // filtros em listas suspensas (pedido do usuário: ocupam menos espaço); o que sai do padrão fica com borda lima
-  const padrao = {per: '12m', un: '', op: '', modal: ''};
+  const padrao = {per: '12m', mes: '', un: '', op: '', modal: ''};
   const lista = (k, rot, opts) => `<label class="gl-fg"><small>${rot}</small><select data-k="${k}" class="${S.f[k] !== padrao[k] ? 'on' : ''}">${opts.map(([v, t]) =>
     `<option value="${E(v)}"${S.f[k] === v ? ' selected' : ''}>${E(t)}</option>`).join('')}</select></label>`;
   // topo (título + filtros numa linha), corpo (cards à esquerda e ranking à direita, alinhados) e faixa embaixo: em fluxo,
@@ -110,6 +130,7 @@ function shell() {
       <div class="gl-tt"><span class="gl-live"><i></i>Rede global de embarques</span></div>
       <div class="gl-filters">
         ${lista('per', 'Período', [['12m', 'Últimos 12 meses'], ...anos().map(a => [a, a]), ['tudo', 'Tudo (desde 2022)']])}
+        ${mesSelect()}
         ${lista('un', 'Unidade', [['', 'Todas'], ['Fisia', 'Fisia'], ['Centauro', 'Centauro']])}
         ${lista('op', 'Operação', [['', 'Todas'], ...OPS.map(o => [o, o.charAt(0) + o.slice(1).toLowerCase()])])}
         ${lista('modal', 'Modal', [['', 'Todos'], ['Marítimo', 'Marítimo'], ['Aéreo', 'Aéreo']])}
@@ -123,10 +144,17 @@ function shell() {
       <section class="gl-detail" id="gl-detail" hidden></section>
     </div>
     <footer class="gl-ticker"><span class="gl-tk-h"><i></i>Últimas pastas de processo</span><div class="gl-tk-win"><div class="gl-tk-run" id="gl-tk"></div></div></footer>`;
+  if (S.cenaCv && S.cenaViva) S.el.appendChild(S.cenaCv);  // a cena de abertura continua por cima
   S.el.addEventListener('click', onClick);
   S.el.addEventListener('change', e => {
     const s = e.target.closest('select[data-k]'); if (!s) return;
-    S.f[s.dataset.k] = s.value; s.classList.toggle('on', s.value !== padrao[s.dataset.k]); refresh(true);
+    S.f[s.dataset.k] = s.value; s.classList.toggle('on', s.value !== padrao[s.dataset.k]);
+    if (s.dataset.k === 'per') {  // o mês acompanha o período: troca a lista e limpa o mês que não pertence ao novo período
+      if (S.f.mes && !mesesDoPer().includes(S.f.mes)) S.f.mes = '';
+      const box = document.getElementById('gl-fmes'); if (box) box.outerHTML = mesSelect();
+    }
+    refresh(true);
+    if (s.dataset.k === 'modal') passagem();
   });
 }
 function onClick(e) {
@@ -168,7 +196,7 @@ function kpis() {
   const kmFmt = v => v >= 1e6 ? `${nf(v / 1e6, 1)} mi km` : `${nf(v)} km`;
   const cards = [['n', 'Processos', tot.n, v => nf(v), `${nf(tot.mar)} marítimos · ${nf(tot.aer)} aéreos`],
                  ['p', 'Países de origem', lista.length, v => nf(v), lista[0] ? `${lista[0].pais} lidera com ${nf(lista[0].share * 100, 0)}%` : '-'],
-                 ['k', 'Distância percorrida', tot.km, kmFmt, tot.km ? `estimada · ≈ ${nf(tot.km / 40075, 0)} voltas ao mundo` : 'sem país de origem no filtro'],
+                 ['k', 'Distância percorrida', tot.km, kmFmt, tot.km ? `estimada · média de ${nf(tot.km / Math.max(1, tot.n), 0)} km por processo` : 'sem país de origem no filtro'],
                  ['w', 'Peso bruto', tot.peso / 1000, v => `${nf(v)} t`, tot.cntr ? `em ${nf(tot.cntr)} contêineres e cargas aéreas` : 'faturas e FUP da PGL'],
                  ['cn', 'Contêineres', tot.cntr, v => nf(v), tot.mar ? `cntrs · ${nf(tot.cntr / Math.max(1, (tot.tipo.FCL || 0)), 1)} por processo FCL` : 'cntrs dos processos marítimos'],
                  ['q', 'Units', tot.q, curto, tot.n ? `${nf(tot.q / tot.n, 0)} por processo · faturas (TCCI)` : 'faturas (TCCI)'],
@@ -218,7 +246,9 @@ const diasAte = d => Math.round((new Date(d + 'T00:00:00') - new Date(new Date()
 function linhaProcesso(c) {
   const d = c.datas || {};
   const passos = [['Embarque', d.embarque, null], ['Chegada', d.chegada, d.prev_chegada], ['Registro da DI', d.registro_di, null],
-                  ['Desembaraço', d.desembaraco, null], ['Entrega no CD', d.entrega, d.prev_entrega]];
+                  ['Desembaraço', d.desembaraco, null], ['Entrega no CD', d.entrega, d.prev_entrega]]
+    // ordem pelas datas (26/11/2026, pedido do usuário: DI registrada antes da chegada); sem data fica no fim
+    .sort((a, b) => String(a[1] || a[2] || '9999').slice(0, 10).localeCompare(String(b[1] || b[2] || '9999').slice(0, 10)));
   const prox = diasAte(c.prev);
   return `<div class="gl-pt">
     <div class="gl-pt-h"><span>${prox <= 0 ? 'Chegada prevista para hoje' : `Chega em <b>${prox} ${prox === 1 ? 'dia' : 'dias'}</b>`}</span>${c.etapa ? `<span class="gl-pt-e">${E(c.etapa)}</span>` : ''}</div>
@@ -363,12 +393,13 @@ function painel(k, g) {
     const partes = [['kmMar', PAL.a, 'Rota marítima'], ['kmAer', PAL.c, 'Rota aérea']];
     const pc = [['co2Mar', PAL.a, 'Marítimo'], ['co2Aer', PAL.c, 'Aéreo'], ['rodoCo2', PAL.b, 'Rodoviário']];
     return hero([[`Distância · ${per}`, `${tK(u.km)} km`, dTxt(delta(u.km, a && a.km))], [`CO₂ estimado · ${per}`, tCO2(co2u), dTxt(delta(co2u, a && co2(a)))],
-      ['Equivale a', `${nf(co2u / 22, 0)} árvores`, '<span class="gl-dl">absorvendo CO₂ por um ano</span>'], ['Voltas ao mundo', nf(u.km / 40075, 0), `<span class="gl-dl">${nf(u.km / 384400, 1)}× a distância da Terra à Lua</span>`]])
+      // intensidade de emissão (26/11/2026, no lugar de "voltas ao mundo", pedido do usuário): kg de CO₂ por tonelada transportada
+      ['Intensidade de CO₂', `${u.peso ? nf(co2u / (u.peso / 1000), 0) : 0} kg/t`, '<span class="gl-dl">kg de CO₂ por tonelada transportada</span>']])
       + `<div class="gl-p2 c2"><div class="gl-pc">${legenda(partes)}${colunas(s, partes, tK)}</div><div class="gl-pc">${legenda(pc)}${colunas(s, pc, tCO2)}</div></div>`
       + `<div class="gl-p3">${[['Rota marítima', u.kmMar, u.co2Mar, PAL.a, 'porto de origem → Santos'], ['Rota aérea', u.kmAer, u.co2Aer, PAL.c, 'aeroporto de origem → São Paulo'],
         ['Trecho rodoviário', u.rodoKm, u.rodoCo2, PAL.b, 'Santos → CD Extrema (432 km) · aeroporto → CD Louveira (96 km)']].map(([t, km, c, cor, sub]) =>
         `<div class="gl-pk" style="--c:${cor}"><small>${t}</small><strong>${tK(km || 0)} km</strong><em>${tCO2(c || 0)} de CO₂</em><span>${sub}</span></div>`).join('')}</div>
-      <div class="gl-pn">Estimativas: rota padrão por país e fatores médios do GLEC Framework (navio 0,016 e avião 0,60 kg de CO₂ por tonelada-km, sobre o peso bruto). Trecho rodoviário pela referência da PGL no relatório da Zelus. Uma árvore absorve cerca de 22 kg de CO₂ por ano.</div>`;
+      <div class="gl-pn">Estimativas: rota padrão por país e fatores médios do GLEC Framework (navio 0,016 e avião 0,60 kg de CO₂ por tonelada-km, sobre o peso bruto). Trecho rodoviário pela referência da PGL no relatório da Zelus.</div>`;
   }
   if (k === 'w') {
     const partes = [['FCL', PAL.a, 'FCL'], ['LCL', PAL.b, 'LCL'], ['Aéreo', PAL.c, 'Aéreo'], ['', PAL.d, 'Não identificado']];
@@ -672,6 +703,13 @@ function dados(anim) {
 function intro() {
   S.started = true; agregar(); kpis(); ranking(); ticker();
   const g = S.g; if (!g) return;
+  // a cena de abertura (navio, avião e caminhão antes do globo) saiu em 30/11/2026 a pedido do usuário ("ficou muito
+  // carnaval"); o globo entra como antes. Fica só a passagem do navio ou do avião ao trocar o filtro de modal.
+  if (S.cenaViva) return;
+  entrada();
+}
+function entrada() {
+  const g = S.g; if (!g) return;
   dados(true);
   // entrada (pedido do usuário): aproxima do Brasil, onde chegam as mercadorias, e depois viaja até a Ásia e a Europa,
   // onde estão as origens; mexer no globo ou escolher um país interrompe a viagem
@@ -690,6 +728,16 @@ function refresh(anim) {
   detail(); dados(anim);
 }
 function paraIntro() { if (S.introT) { S.introT.forEach(clearTimeout); S.introT = null; } }
+// Filtro de modal (26/11/2026, pedido do usuário): o mesmo navio (Marítimo) ou avião (Aéreo) da abertura cruza o quadro ao
+// lado do globo, de passagem; a câmera e o globo não mudam
+function passagem() {
+  const C = window.nexusGloboCena;
+  if (!C || !animOn()) return;
+  if (!S.f.modal) { C.pararPassagem(); return; }
+  // tamanho do globo na tela agora (o avião contorna a borda dele)
+  const alt = S.g ? S.g.pointOfView().altitude : HOME.altitude, fov = (S.g && S.g.camera() && S.g.camera().fov) || 50;
+  C.passagem(S.el, S.f.modal, {raio: C.raioNaTela(S.el.clientHeight, alt, fov), cx: S.el.clientWidth / 2, cy: S.el.clientHeight / 2});
+}
 // toggle: só o ranking desfaz a escolha clicando de novo; no globo e nas etiquetas o clique sempre abre o país
 function select(pais, toggle = false) {
   paraIntro();
@@ -765,6 +813,9 @@ async function mount(el) {
     }
   } catch (e) { document.getElementById('gl-stage').innerHTML = `<div class="gl-empty">Globo indisponível: ${E(e.message)}</div>`; }
   clearInterval(S.loop); S.loop = setInterval(tick, 100);
+  // a tela de carregamento sumiu: confere na hora (a cena de abertura começa no mesmo instante, sem esperar o próximo tique)
+  const boot = document.getElementById('boot-loader');
+  if (boot) try { new MutationObserver(() => { if (boot.classList.contains('hidden')) requestAnimationFrame(tick); }).observe(boot, {attributes: true, attributeFilter: ['class']}); } catch (e) { /* segue com o tique */ }
   // fora da vista (página rolada) o globo não desenha nem anima
   try { new IntersectionObserver(es => { S.naTela = es[es.length - 1].isIntersecting; }, {threshold: 0}).observe(el); } catch (e) { /* sem suporte: segue */ }
   requestAnimationFrame(swayFrame);

@@ -16,7 +16,7 @@
           ]
         }
       },
-      "name": "OTR: 10h, 12h e 15h",
+      "name": "OTR: 10h30, 12h, 15h e 16h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -191,7 +191,7 @@
           },
           "conditions": [
             {
-              "id": "bb88762b-488b-5c5d-9406-8948102315ce",
+              "id": "408d2c40-83ce-535f-b030-1e65f24b94f3",
               "leftValue": "={{ $json.novo }}",
               "rightValue": "sim",
               "operator": {
@@ -253,7 +253,7 @@
     },
     {
       "parameters": {
-        "jsCode": "try {\n\nconst info = $('OTR: tem arquivo novo?').first().json;\nconst antes = $('OTR: baixar estado').first().json || {};\nconst txt = v => { if (v === null || v === undefined) return ''; let s = String(v).trim(); if (/^\\d+\\.0$/.test(s)) s = s.slice(0, -2); return s; };\nconst num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(',', '.')); return isNaN(n) ? null : Math.round(n * 1000) / 1000; };\nconst chave = v => { const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); const m = s.match(/^(?:[A-Z]{4}|BL|HAWB|AWB)(\\d{6,}[A-Z]?)$/); return m ? m[1] : s; };\nconst hist = JSON.parse(JSON.stringify(antes.hist || {}));\nconst antesN = Object.keys(hist).length;\nconst m = /_(\\d{14})\\.xlsx$/i.exec(info.arquivo || '');\nif (!m) throw new Error('Nome do OTR fora do padrao: ' + info.arquivo);\nconst visto = m[1];\nlet n = 0;\nfor (const it of $input.all()) {\n  const r = it.json || {};\n  const bol = txt(r.BOL_MAWB), po = txt(r.PURCHASE_ORDER_ID);\n  if (!bol || !po) continue;\n  n++;\n  const ln = txt(r.PO_LINE_NUMBER).replace(/^0+/, '');\n  const modo = txt(r.MODE_OF_TRANSPORT_CODE1);\n  const hawb = modo !== 'VL' && modo !== '' ? txt(r.CONTR_HAWB_PRONBR) : '';\n  const k = po + '|' + ln;\n  if (!hist[k] || visto >= String(hist[k][6])) {\n    hist[k] = [chave(bol), hawb ? chave(hawb) : '', txt(r.TCCI_BILLING_NUMBER), txt(r.MATERIAL), num(r.TOTAL_SHIPPED_QUANTITY), num(r.GROSS_WEIGHT1), visto];\n  }\n}\nif (n < 1000) throw new Error('OTR com poucas linhas (' + n + '): arquivo incompleto; o historico anterior foi mantido.');\nif (Object.keys(hist).length < antesN) throw new Error('O historico do OTR diminuiu: nada foi gravado.');\nconst agora = new Date().toISOString().replace(/\\.\\d+Z$/, 'Z');\nconst novo = { versao: 2, arquivo: info.arquivo, drive_id: info.drive_id, lido_em: agora, ultima_execucao: agora, linhas: n,\n               mais_recente_pasta: info.arquivo, historico_desde: antes.historico_desde || info.arquivo,\n               arquivos_no_historico: (antes.arquivos_no_historico || 0) + 1, pedidos_linhas: Object.keys(hist).length, hist: hist };\nreturn [{ json: { id: info.id, conteudo: JSON.stringify(novo) } }];\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[OTR: montar] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+        "jsCode": "try {\n\nconst info = $('OTR: tem arquivo novo?').first().json;\nconst antes = $('OTR: baixar estado').first().json || {};\nconst txt = v => { if (v === null || v === undefined) return ''; let s = String(v).trim(); if (/^\\d+\\.0$/.test(s)) s = s.slice(0, -2); return s; };\nconst num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(',', '.')); return isNaN(n) ? null : Math.round(n * 1000) / 1000; };\nconst chave = v => { const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); const m = s.match(/^(?:[A-Z]{4}|BL|HAWB|AWB)(\\d{6,}[A-Z]?)$/); return m ? m[1] : s; };\nconst hist = JSON.parse(JSON.stringify(antes.hist || {}));\nconst antesN = Object.keys(hist).length;\nconst m = /_(\\d{14})\\.xlsx$/i.exec(info.arquivo || '');\nif (!m) throw new Error('Nome do OTR fora do padrao: ' + info.arquivo);\nconst visto = m[1];\nlet n = 0;\nfor (const it of $input.all()) {\n  const r = it.json || {};\n  const bol = txt(r.BOL_MAWB), po = txt(r.PURCHASE_ORDER_ID);\n  if (!bol || !po) continue;\n  n++;\n  const ln = txt(r.PO_LINE_NUMBER).replace(/^0+/, '');\n  const modo = txt(r.MODE_OF_TRANSPORT_CODE1);\n  const hawb = modo !== 'VL' && modo !== '' ? txt(r.CONTR_HAWB_PRONBR) : '';\n  const cntr = modo === 'VL' ? txt(r.CONTR_HAWB_PRONBR) : '';  // 26/11/2026: conteiner do maritimo (planilha proforma)\n  const k = po + '|' + ln;\n  if (!hist[k] || visto >= String(hist[k][6])) {\n    // 30/11/2026: season, divisao Nike (10 Apparel, 20 Footwear, 30 Equipment) e FOB unitario em US$ (Relatorios da PGL)\n    hist[k] = [chave(bol), hawb ? chave(hawb) : '', txt(r.TCCI_BILLING_NUMBER), txt(r.MATERIAL), num(r.TOTAL_SHIPPED_QUANTITY), num(r.GROSS_WEIGHT1), visto, cntr,\n               txt(r.SEASON_CODE_YEAR), txt(r.DIVISION1), num(r.FOB_AMOUNT)];\n  }\n}\nif (n < 1000) throw new Error('OTR com poucas linhas (' + n + '): arquivo incompleto; o historico anterior foi mantido.');\nif (Object.keys(hist).length < antesN) throw new Error('O historico do OTR diminuiu: nada foi gravado.');\nconst agora = new Date().toISOString().replace(/\\.\\d+Z$/, 'Z');\nconst novo = { versao: 2, arquivo: info.arquivo, drive_id: info.drive_id, lido_em: agora, ultima_execucao: agora, linhas: n,\n               mais_recente_pasta: info.arquivo, historico_desde: antes.historico_desde || info.arquivo,\n               arquivos_no_historico: (antes.arquivos_no_historico || 0) + 1, pedidos_linhas: Object.keys(hist).length, hist: hist };\nreturn [{ json: { id: info.id, conteudo: JSON.stringify(novo) } }];\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[OTR: montar] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
       },
       "name": "OTR: montar",
       "type": "n8n-nodes-base.code",
@@ -285,7 +285,7 @@
     }
   ],
   "connections": {
-    "OTR: 10h, 12h e 15h": {
+    "OTR: 10h30, 12h, 15h e 16h": {
       "main": [
         [
           {

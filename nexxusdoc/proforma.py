@@ -10,7 +10,9 @@ editada pela tela como uma planilha. O sistema monta a proforma sozinho a partir
      fabricante e endereco, LI e situacao no DECEX) e aba OTR 1998 (conteiner por PO Nike/item);
   3. BL do processo (conteiner quando a OTR nao traz).
 Nada e estimado: o que nenhuma fonte traz fica vazio para a pessoa preencher. Cada celula guarda a origem.
-Quando o relatorio de LI da PGL tiver fonte propria, ele entra no lugar da aba LIs (mesmas colunas).
+Desde 26/11/2026 o relatorio de LI vem direto da PGL (e-mail diario; o fluxo "NexxusDoc - LI PGL" do n8n grava o anexo
+mais recente na pasta do sistema): ele substitui a aba LIs; a aba LIs da Ferramenta fica so para os pedidos que o
+relatorio nao traz mais (historico).
 """
 from __future__ import annotations
 
@@ -55,11 +57,23 @@ CHAVES = [c["k"] for c in COLUNAS]
 EDITAVEIS = [c["k"] for c in COLUNAS if not c.get("calc")]
 NUMERICAS = {c["k"] for c in COLUNAS if c["t"] == "num"}
 OBRIGATORIAS = ("po_fisia", "material", "ncm", "descricao", "qtd", "preco", "fabricante")
-ORIGENS = {"tcci": "TCCI da pasta (PDF)", "sap": "Ferramenta: aba TCCI (SAP)", "li": "Ferramenta: aba LIs (relatório de LI)",
-           "li_produto": "Ferramenta: aba LIs, mesmo produto em outro pedido", "otr": "Ferramenta: aba OTR 1998",
-           "bl": "BL da pasta", "rateio": "Peso da TCCI rateado pela quantidade", "pasta": "Proforma salva na pasta do processo",
+ORIGENS = {"tcci": "TCCI da pasta (PDF)", "sap": "Ferramenta: aba TCCI (SAP)", "li": "Relatório de LI da PGL (e-mail diário)",
+           "li_ferr": "Ferramenta: aba LIs (relatório de LI colado, pedido fora do relatório atual)",
+           "li_produto": "Relatório de LI: mesmo produto em outro pedido", "otr": "Ferramenta: aba OTR 1998",
+           "otr_diario": "OTR diário da Nike (histórico do sistema)", "ci_jr": "Invoice da JR 286 (PDF da pasta)",
+           "bl": "BL da pasta", "rateio": "Peso da fatura (TCCI ou CI da JR) rateado pela quantidade", "pasta": "Proforma salva na pasta do processo",
            "manual": "Digitado na planilha"}
 FERRAMENTA_GLOB = "2. PROforma S4 - Ferramenta de An*lise - *.xlsx"
+# Relatorio de LI da PGL (26/11/2026): arquivos gravados pelo n8n na pasta do sistema (o mais recente de cada e-mail)
+LI_PGL_ARQUIVOS = {"Fisia": "nexxusdoc_pgl_li_fisia.xlsx", "Zelus": "nexxusdoc_pgl_li_zelus.xlsx"}
+LI_PGL_COLS = {"TIPO": "tipo", "MODAL": "modal", "PEDIDO": "po_fisia", "ITEM": "it_fisia", "MERCADORIA": "material",
+               "DESC MERCADORIA": "descricao", "NCM": "ncm", "COLECAO": "colecao", "QUANTIDADE": "qtd", "PESO LIQ": "peso_liq",
+               "FABRICANTE": "fabricante", "END FABRICANTE": "endereco", "PAIS FABRICANTE": "pais", "GAC": "gac", "LI": "li",
+               "DATA REGISTRO LI": "li_registro", "DEFERIMENTO DECEX": "li_deferimento", "SITUACAO ORGAO DECEX": "li_situacao",
+               "ORGAO_ANUENTE DECEX": "anuente", "VENCIMENTO DECEX": "li_vencimento", "REFLI": "refli", "PO_NIKE": "po_nike",
+               "PO_ITEM_NIKE": "it_nike", "NCM DO PROCESSO IGUAL NCM DA LI": "ncm_proc_li",
+               "NCM DA LI IGUAL NCM DO PARTNUMBER": "ncm_li_pn"}
+LI_PGL_OBRIGATORIAS = ("PEDIDO", "ITEM", "MERCADORIA", "NCM", "LI")
 
 
 def _agora() -> str:
@@ -163,7 +177,7 @@ def tccis_do_processo(pasta: Path, arquivos: list[dict[str, Any]]) -> list[dict[
 # ---------------------------------------------------------------------------
 ABAS = {
     # aba: (arquivo parquet, {coluna da planilha (letra): nome})
-    "LIs": ("lis", {"E": "po_fisia", "F": "it_fisia", "H": "po_nike", "I": "it_nike", "L": "peso_bruto", "R": "material",
+    "LIs": ("lis_ferramenta", {"E": "po_fisia", "F": "it_fisia", "H": "po_nike", "I": "it_nike", "L": "peso_bruto", "R": "material",
                     "S": "descricao", "T": "ncm", "V": "qtd", "W": "peso_liq", "AA": "fabricante", "AB": "endereco",
                     "AC": "pais", "AE": "li", "AG": "li_registro", "AI": "li_deferimento", "AJ": "li_situacao",
                     "AL": "li_vencimento", "O": "modal", "M": "tipo"}),
@@ -184,8 +198,8 @@ def _col_idx(letra: str) -> int:
 class Base:
     """Copia em Parquet das abas LIs, TCCI e OTR 1998 da Ferramenta mais recente (refeita quando sai uma copia nova)."""
 
-    def __init__(self, ferramentas: Path, destino: Path, log: Callable[[str], None] = print) -> None:
-        self.ferramentas, self.destino, self.log = ferramentas, destino, log
+    def __init__(self, ferramentas: Path, destino: Path, log: Callable[[str], None] = print, pgl_dir: Path | None = None) -> None:
+        self.ferramentas, self.destino, self.log, self.pgl_dir = ferramentas, destino, log, pgl_dir
         self.lock = threading.Lock()
         self.estado: dict[str, Any] = {"rodando": False}
         self._visto = 0.0
@@ -204,7 +218,23 @@ class Base:
             return {}
 
     def pronta(self) -> bool:
-        return all((self.destino / f"{a}.parquet").is_file() for a, _ in ABAS.values())
+        return all((self.destino / f"{a}.parquet").is_file() for a in ("lis", "tcci", "otr"))
+
+    def li_pgl(self) -> dict[str, dict[str, Any]]:
+        """Arquivos do relatorio de LI da PGL presentes (nome, mtime)."""
+        out: dict[str, dict[str, Any]] = {}
+        for un, nome in LI_PGL_ARQUIVOS.items():
+            p = (self.pgl_dir / nome) if self.pgl_dir else None
+            try:
+                if p and p.is_file():
+                    out[un] = {"arquivo": nome, "mtime": p.stat().st_mtime}
+            except OSError:
+                pass
+        return out
+
+    def li_pgl_mudou(self) -> bool:
+        feito = (self.meta().get("li_pgl") or {})
+        return any(abs((feito.get(un) or {}).get("mtime", 0) - v["mtime"]) > 1 for un, v in self.li_pgl().items())
 
     def status(self) -> dict[str, Any]:
         m = self.meta()
@@ -213,15 +243,27 @@ class Base:
         return {"pronta": self.pronta(), "arquivo": m.get("arquivo", ""), "gerada_em": m.get("gerada_em", ""),
                 "linhas": m.get("linhas", {}), "rodando": bool(self.estado.get("rodando")), "etapa": self.estado.get("etapa", ""),
                 "erro": self.estado.get("erro", ""), "nova_disponivel": nova, "atual": atual.name if atual else "",
-                "pasta_ok": self.ferramentas.is_dir()}
+                "pasta_ok": self.ferramentas.is_dir(), "li_pgl": m.get("li_pgl") or {}, "li_pgl_mudou": self.li_pgl_mudou()}
 
     def talvez_atualizar(self) -> None:
         """Na abertura da planilha (no maximo a cada 10 min): copia nova da Ferramenta = base refeita em segundo plano."""
         if time.time() - self._visto < 600 or self.estado.get("rodando"):
             return
         self._visto = time.time()
-        if self.status().get("nova_disponivel"):
+        # Migracao (26/11/2026): a base antiga so tinha lis.parquet (a aba LIs da Ferramenta). Ele vira o lis_ferramenta e
+        # so a tabela de LIs e refeita com o relatorio da PGL (rapido), sem reler a Ferramenta inteira.
+        antigo, ferr = self.destino / "lis.parquet", self.destino / "lis_ferramenta.parquet"
+        if not ferr.is_file() and antigo.is_file() and "li_pgl" not in self.meta():
+            import shutil
+            try:
+                shutil.copy2(antigo, ferr)
+            except OSError:
+                pass
+        st = self.status()
+        if st.get("nova_disponivel") or not ferr.is_file():
             threading.Thread(target=self.gerar, daemon=True, name="nexus-proforma-base").start()
+        elif st.get("li_pgl_mudou"):  # relatorio de LI novo da PGL: refaz so a tabela de LIs (rapido)
+            threading.Thread(target=self.gerar_lis, daemon=True, name="nexus-proforma-li").start()
 
     def gerar(self) -> dict[str, Any]:
         if not self.lock.acquire(blocking=False):
@@ -283,6 +325,7 @@ class Base:
                 shutil.rmtree(tmpdir, ignore_errors=True)
             meta = {"arquivo": atual.name, "mtime": mtime, "gerada_em": _agora(), "linhas": linhas, "segundos": round(time.time() - t0)}
             (self.destino / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            self._montar_lis()
             self.log(f"Proforma: base da Ferramenta atualizada ({atual.name}, {linhas}) em {meta['segundos']} s")
             return {"feito": True, **meta}
         except Exception as exc:  # noqa: BLE001 - o erro aparece na tela
@@ -293,13 +336,86 @@ class Base:
             self.estado.update(rodando=False, etapa="")
             self.lock.release()
 
+    def gerar_lis(self) -> dict[str, Any]:
+        """So a tabela de LIs (relatorio novo da PGL), sem reler a Ferramenta."""
+        if not self.lock.acquire(blocking=False):
+            return {"feito": False, "motivo": "A base já está sendo atualizada."}
+        try:
+            self.estado.update(rodando=True, etapa="lendo o relatório de LI da PGL", erro="")
+            return {"feito": True, "linhas": self._montar_lis()}
+        except Exception as exc:  # noqa: BLE001
+            self.estado["erro"] = str(exc)[:300]
+            self.log(f"Proforma: falha no relatório de LI da PGL: {exc!r}")
+            return {"feito": False, "motivo": str(exc)[:300]}
+        finally:
+            self.estado.update(rodando=False, etapa="")
+            self.lock.release()
+
+    def _montar_lis(self) -> dict[str, int]:
+        """lis.parquet = relatorio de LI da PGL (Fisia + Zelus) + linhas da aba LIs da Ferramenta so dos pedidos que o
+        relatorio nao traz (historico). Sem relatorio da PGL valido, fica a aba LIs da Ferramenta inteira."""
+        import duckdb
+        import shutil
+        import tempfile
+        ferr = self.destino / "lis_ferramenta.parquet"
+        tmpdir = Path(tempfile.mkdtemp(prefix="nexus_li_"))
+        arqs = self.li_pgl()
+        contagem: dict[str, int] = {}
+        try:
+            csv_path = tmpdir / "pgl.csv"
+            nomes = list(dict.fromkeys(LI_PGL_COLS.values())) + ["fonte", "li_recebido"]
+            n_pgl = 0
+            with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+                w = csv.writer(fh)
+                w.writerow(nomes)
+                for un, info in arqs.items():
+                    try:
+                        linhas = ler_li_pgl(self.pgl_dir / info["arquivo"])
+                    except Exception as exc:  # noqa: BLE001 - arquivo da PGL com problema: fica o da Ferramenta
+                        self.log(f"Proforma: relatório de LI da PGL ({un}) não lido: {exc!r}")
+                        linhas = []
+                    info["linhas"] = len(linhas)
+                    contagem[f"LIs (PGL {un})"] = len(linhas)
+                    recebido = datetime.fromtimestamp(info["mtime"], timezone.utc).isoformat(timespec="seconds")
+                    for r in linhas:
+                        w.writerow([r.get(k, "") for k in nomes[:-2]] + [f"PGL {un}", recebido])
+                        n_pgl += 1
+            destino = self.destino / "lis.parquet"
+            tmp_parquet = tmpdir / "lis.parquet"
+            con = duckdb.connect()
+            try:
+                # a tabela da PGL entra sempre (mesmo vazia), para as colunas proprias do relatorio existirem em lis
+                cols_sql = ", ".join(f"'{c}': 'VARCHAR'" for c in nomes)
+                con.execute(f"CREATE TABLE pgl AS SELECT * FROM read_csv('{csv_path.as_posix()}', header=true, columns={{{cols_sql}}})")
+                partes = ["SELECT * FROM pgl"]
+                if ferr.is_file():
+                    con.execute(f"CREATE TABLE fer AS SELECT *, 'Ferramenta' AS fonte FROM read_parquet('{ferr.as_posix()}')")
+                    filtro = " WHERE po_fisia NOT IN (SELECT DISTINCT po_fisia FROM pgl WHERE po_fisia IS NOT NULL)" if n_pgl else ""
+                    partes.append("SELECT * FROM fer" + filtro)
+                    contagem["LIs (Ferramenta, pedidos fora do relatório)"] = con.execute("SELECT count(*) FROM fer" + filtro).fetchone()[0]
+                if not partes:
+                    return contagem
+                con.execute(f"COPY ({' UNION ALL BY NAME '.join(partes)}) TO '{tmp_parquet.as_posix()}' (FORMAT parquet)")
+            finally:
+                con.close()
+            shutil.copy2(tmp_parquet, destino.with_suffix(".tmp"))
+            os.replace(destino.with_suffix(".tmp"), destino)
+            meta = self.meta()
+            meta["li_pgl"] = {un: {k: v for k, v in info.items()} for un, info in arqs.items()}
+            meta.setdefault("linhas", {}).update(contagem)
+            (self.destino / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            self.log(f"Proforma: tabela de LIs montada ({contagem})")
+            return contagem
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def consultar(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
         if not self.pronta():
             return []
         import duckdb
         con = duckdb.connect()
         try:
-            for _, (nome, _c) in ABAS.items():
+            for nome in ("lis", "tcci", "otr"):
                 con.execute(f"CREATE VIEW {nome} AS SELECT * FROM read_parquet('{(self.destino / (nome + '.parquet')).as_posix()}')")
             cur = con.execute(sql, params or [])
             cols = [d[0] for d in cur.description]
@@ -311,6 +427,59 @@ class Base:
 # ---------------------------------------------------------------------------
 # Montagem automatica
 # ---------------------------------------------------------------------------
+def ler_li_pgl(path: Path) -> list[dict[str, Any]]:
+    """Linhas do relatorio de LI da PGL (o cabecalho e a 1a linha com PEDIDO e MERCADORIA; a de cima e o titulo).
+    Linha sem pedido (como a do arquivo inicial) fica de fora."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        idx: dict[str, int] | None = None
+        out: list[dict[str, Any]] = []
+        for row in wb.worksheets[0].iter_rows(values_only=True):
+            if idx is None:
+                nomes = [_txt(v).upper() for v in row]
+                if "PEDIDO" in nomes and "MERCADORIA" in nomes:
+                    falta = [c for c in LI_PGL_OBRIGATORIAS if c not in nomes]
+                    if falta:
+                        raise ValueError("colunas ausentes no relatório de LI: " + ", ".join(falta))
+                    idx = {LI_PGL_COLS[n]: j for j, n in enumerate(nomes) if n in LI_PGL_COLS}
+                continue
+            r: dict[str, Any] = {}
+            for k, j in idx.items():
+                v = row[j] if j < len(row) else None
+                if isinstance(v, str) and v.startswith("#"):
+                    v = None
+                if isinstance(v, datetime):
+                    v = v.date().isoformat()
+                if k in ("it_fisia", "it_nike"):
+                    v = _item(v)
+                r[k] = "" if v is None else _txt(v) if not isinstance(v, (int, float)) or k in (
+                    "po_fisia", "po_nike", "ncm", "refli", "it_fisia", "it_nike") else v
+            if str(r.get("po_fisia") or "").strip():
+                out.append(r)
+        if idx is None:
+            raise ValueError("cabeçalho do relatório de LI não encontrado (PEDIDO, MERCADORIA)")
+        return out
+    finally:
+        wb.close()
+
+
+def lis_dos_pedidos(base: "Base", pedidos: list[str]) -> list[dict[str, Any]]:
+    """LI de cada pedido e item (ficha de Embarques): agrupa as linhas por tamanho do relatorio."""
+    pedidos = sorted({str(p).strip() for p in pedidos if str(p or "").strip()})
+    if not pedidos or not base.pronta():
+        return []
+    cols = {r["column_name"] for r in base.consultar("DESCRIBE lis")}
+    extra = lambda c, padrao="NULL": f"max({c})" if c in cols else padrao  # noqa: E731  (base antiga, antes da migracao)
+    return base.consultar(
+        "SELECT po_fisia, it_fisia, substr(max(material), 1, 10) AS estilo, max(ncm) AS ncm, li, li_situacao, "
+        "max(li_registro) AS li_registro, max(li_deferimento) AS li_deferimento, max(li_vencimento) AS li_vencimento, "
+        f"{extra('refli')} AS refli, {extra('ncm_proc_li')} AS ncm_proc_li, sum(try_cast(qtd AS DOUBLE)) AS qtd, "
+        f"{extra('fonte', chr(39) + 'Ferramenta' + chr(39))} AS fonte, {extra('li_recebido')} AS li_recebido "
+        "FROM lis WHERE po_fisia IN (SELECT unnest(?)) "
+        "GROUP BY po_fisia, it_fisia, li, li_situacao ORDER BY po_fisia, try_cast(it_fisia AS INTEGER) NULLS LAST", [pedidos])
+
+
 def _linha(valores: dict[str, Any], origem: dict[str, str]) -> dict[str, Any]:
     c = {k: valores.get(k) for k in EDITAVEIS}
     for k in NUMERICAS:
@@ -321,7 +490,8 @@ def _linha(valores: dict[str, Any], origem: dict[str, str]) -> dict[str, Any]:
     return {"id": uuid.uuid4().hex[:12], "rev": 1, "c": c, "o": {k: v for k, v in origem.items() if c.get(k) not in (None, "")}}
 
 
-def montar(resumo: dict[str, Any], tccis: list[dict[str, Any]], base: Base, bl_dados: dict[str, Any] | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def montar(resumo: dict[str, Any], tccis: list[dict[str, Any]], base: Base, bl_dados: dict[str, Any] | None,
+           otr_cntr: dict[str, str] | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Linhas da proforma + relatorio do que veio de cada fonte."""
     rel = {"faturas": len(tccis), "pela_sap": 0, "pela_tcci": 0, "sem_li": 0, "avisos": []}
     numeros = [t["fatura"] for t in tccis]
@@ -360,6 +530,9 @@ def montar(resumo: dict[str, Any], tccis: list[dict[str, Any]], base: Base, bl_d
         cntr_o = "otr" if cntr else ""
         if not cntr and resumo.get("modal") != "Aéreo" and len(cntr_bl) == 1:
             cntr, cntr_o = cntr_bl[0], "bl"
+        if not cntr and resumo.get("modal") != "Aéreo" and otr_cntr:  # 26/11/2026: OTR diario (pedido Nike + linha)
+            cntr = otr_cntr.get(f"{t.get('po')}|{_item(t.get('item'))}") or ""
+            cntr_o = "otr_diario" if cntr else ""
         comum = {"po_nike": t.get("po"), "it_nike": t.get("item"), "tcci": t.get("fatura"), "tcci_data": t.get("data"),
                  "fabricante": t.get("fabricante"), "endereco": t.get("endereco"), "cntr": cntr}
         o_comum = {"po_nike": "tcci", "it_nike": "tcci", "tcci": "tcci", "tcci_data": "tcci", "fabricante": "tcci", "endereco": "tcci", "cntr": cntr_o}
@@ -387,17 +560,18 @@ def montar(resumo: dict[str, Any], tccis: list[dict[str, Any]], base: Base, bl_d
             li = li or lis_mat.get(f"{valores.get('po_fisia')}|{(valores.get('material') or '')[:10]}")
             q = valores.get("qtd")
             mat = valores.get("material") or ""
-            if li:  # LI do proprio pedido e item
+            if li:  # LI do proprio pedido e item (relatorio da PGL; Ferramenta so para pedido fora do relatorio)
+                o_li = "li" if str(li.get("fonte") or "").startswith("PGL") else "li_ferr"
                 for k in ("ncm", "descricao"):
                     if li.get(k):
-                        valores[k], origem[k] = li[k], "li"
+                        valores[k], origem[k] = li[k], o_li
                 if li.get("fabricante"):
-                    valores["fabricante"], origem["fabricante"] = li["fabricante"], "li"
+                    valores["fabricante"], origem["fabricante"] = li["fabricante"], o_li
                 if li.get("endereco"):
-                    valores["endereco"], origem["endereco"] = li["endereco"], "li"
+                    valores["endereco"], origem["endereco"] = li["endereco"], o_li
                 pl, ql = _num(li.get("peso_liq")), _num(li.get("qtd"))
                 if pl is not None and ql and q is not None and valores.get("it_fisia"):
-                    valores["peso_liq"], origem["peso_liq"] = round(pl * q / ql, 3), "li"
+                    valores["peso_liq"], origem["peso_liq"] = round(pl * q / ql, 3), o_li
             else:
                 pr = prod.get(mat) or prod.get(mat[:10])
                 if pr:  # LI do mesmo produto em outro pedido
@@ -424,6 +598,70 @@ def montar(resumo: dict[str, Any], tccis: list[dict[str, Any]], base: Base, bl_d
     if rel["pela_tcci"] and base.pronta():
         rel["avisos"].append(f"{rel['pela_tcci']} fatura(s) ainda não estão na base da Ferramenta: linhas montadas pela própria TCCI (por faixa de tamanho).")
     return linhas, rel
+
+
+def montar_jr(cis: list[dict[str, Any]], base: Base) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Proforma do licenciado JR 286 (26/11/2026): as linhas vem da Invoice da JR (jr286.ler_ci) no lugar da TCCI
+    da Nike. NCM e descricao em portugues vem da LI do pedido (relatorio da PGL), pelo pedido Fisia + estilo; o codigo
+    harmonizado da CI e o americano (HTS) e NAO vira NCM. Pesos da CI rateados pela quantidade de cada linha."""
+    rel = {"faturas": len(cis), "pela_sap": 0, "pela_tcci": len(cis), "sem_li": 0, "avisos": []}
+    lis_mat: dict[str, dict[str, Any]] = {}
+    prod: dict[str, dict[str, Any]] = {}
+    pos = sorted({c.get("pedido") for c in cis if c.get("pedido")})
+    estilos = sorted({(ln.get("sku") or "")[:10] for c in cis for ln in c.get("linhas") or [] if ln.get("sku")})
+    if base.pronta():
+        if pos:
+            for r in base.consultar("SELECT * FROM lis WHERE po_fisia IN (SELECT unnest(?))", [pos]):
+                lis_mat.setdefault(f"{r['po_fisia']}|{(r.get('material') or '')[:10]}", r)
+        if estilos:
+            for r in base.consultar("SELECT * FROM lis WHERE substr(material, 1, 10) IN (SELECT unnest(?)) AND ncm IS NOT NULL "
+                                    "ORDER BY li_registro DESC NULLS LAST", [estilos]):
+                prod.setdefault((r["material"] or "")[:10], r)
+    else:
+        rel["avisos"].append("A base de LIs ainda não foi carregada: NCM e descrição em português ficam em branco.")
+    linhas: list[dict[str, Any]] = []
+    for c in cis:
+        q_tot = sum(ln.get("qtd") or 0 for ln in c.get("linhas") or []) or None
+        for ln in c.get("linhas") or []:
+            q = ln.get("qtd")
+            estilo = (ln.get("sku") or "")[:10]
+            valores = {"po_fisia": c.get("pedido"), "material": ln.get("sku") or ln.get("item"), "qtd": q, "preco": ln.get("preco"),
+                       "fabricante": c.get("fabricante"), "endereco": c.get("endereco_fabricante"), "tcci": c.get("invoice"),
+                       "tcci_data": _data_ci(c.get("data"))}
+            origem = {k: "ci_jr" for k in valores}
+            li = lis_mat.get(f"{c.get('pedido')}|{estilo}")
+            fonte, o_li = li, ("li" if li and str(li.get("fonte") or "").startswith("PGL") else "li_ferr")
+            if not li and prod.get(estilo):
+                fonte, o_li = prod[estilo], "li_produto"
+                rel["pelo_produto"] = rel.get("pelo_produto", 0) + 1
+            if fonte:
+                for k in ("ncm", "descricao"):
+                    if fonte.get(k):
+                        valores[k], origem[k] = fonte[k], o_li
+            else:
+                rel["sem_li"] += 1
+            if q_tot and q is not None:
+                if c.get("peso_bruto") is not None:
+                    valores["peso_bruto"], origem["peso_bruto"] = round(c["peso_bruto"] * q / q_tot, 3), "rateio"
+                if c.get("peso_liquido") is not None:
+                    valores["peso_liq"], origem["peso_liq"] = round(c["peso_liquido"] * q / q_tot, 3), "rateio"
+            linhas.append(_linha(valores, origem))
+    if rel.get("pelo_produto"):
+        rel["avisos"].append(f"{rel['pelo_produto']} linha(s) com NCM e descrição da LI do mesmo produto em outro pedido.")
+    if rel["sem_li"]:
+        rel["avisos"].append(f"{rel['sem_li']} linha(s) sem LI na base: NCM e descrição em português ficam para preencher "
+                             "(o código harmonizado da CI é o americano e não é usado como NCM).")
+    return linhas, rel
+
+
+def _data_ci(v: Any) -> str:
+    """'13-NOV-26' -> '2026-11-13' (data de emissao da CI da JR)."""
+    m = re.match(r"(\d{1,2})-([A-Z]{3})-(\d{2,4})$", str(v or "").strip().upper())
+    meses = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    if not m or m.group(2) not in meses:
+        return ""
+    ano = int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0)
+    return f"{ano:04d}-{meses.index(m.group(2)) + 1:02d}-{int(m.group(1)):02d}"
 
 
 def da_pasta(data: bytes) -> tuple[list[dict[str, Any]], dict[str, str]]:

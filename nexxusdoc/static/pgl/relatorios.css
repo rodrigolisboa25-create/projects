@@ -179,6 +179,67 @@
 .pr-sheet-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 2px 2px;font-size:12px;color:#557265}
 .pr-sheet-foot b{color:#0f3d27}
 .pr-foot{margin:12px 2px 0;font-size:12px;color:#7f9aa3}
+/* planilha recolhível (30/11/2026) */
+.pr-fold-t{display:flex;align-items:center;gap:10px}
+.pr-fold{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid #c9dbd0;background:#fff;color:#0f3d27;cursor:pointer;display:grid;place-items:center}
+.pr-fold svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.pr-fold:hover{background:#eef6f1}
+.pr-sheet-card.fechada .pr-fold svg{transform:rotate(-90deg)}
+.pr-sheet-card.fechada{padding-bottom:16px}
+.pr-sheet-card.fechada .pr-sheet-head{margin-bottom:0}
+.pr-sheet-card.fechada .pr-chips,.pr-sheet-card.fechada .pr-sheet,.pr-sheet-card.fechada .pr-sheet-foot,.pr-sheet-card.fechada .pr-search,.pr-sheet-card.fechada #pr-cols,.pr-sheet-card.fechada #pr-clear{display:none}
+/* Programação CD FISIA Extrema e Season & Division (30/11/2026): uma linha da grade de gráficos (2 colunas + 1), no
+   mesmo estilo dos outros cards; "Ver tabela" abre o quadro claro com a tabela (cabeçalho laranja) e o Excel */
+.pr-prog{margin-top:-2px}
+.pr-card.span2{grid-column:span 2}
+.pr-card header .pr-acts{display:inline-flex;gap:6px;margin-left:auto}
+.pr-card header .pr-filt{display:inline-flex;gap:6px;margin-left:auto}
+.pr-card header .pr-filt+.pr-acts{margin-left:0}
+.pr-mini{height:28px;border-radius:8px;border:1px solid var(--pr-line);background:#0b1a22;color:#dbe9ed;font:inherit;font-size:12px;padding:0 8px;width:auto!important;color-scheme:dark}
+.pr-mbtn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--pr-line);background:#ffffff0a;color:#dbe9ed;font:600 12px/1 inherit;cursor:pointer}
+.pr-mbtn:hover{border-color:#3ee08f99;color:#fff}
+.pr-mbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pr-sub{margin:-6px 0 10px;font-size:12px;color:var(--pr-mut)}
+.pr-cols.pr-pcols{grid-template-columns:repeat(9,1fr)}
+.pr-pcol .bars{max-width:46px;position:relative;display:block}
+.pr-pcol .bars i{position:absolute;left:0;right:0;margin:0}  /* pedaço empilhado na posição exata (bottom = soma dos de baixo) */
+.pr-pcol.atr .bars{box-shadow:0 0 0 1px #e5484d99}
+.pr-pcol.atr small{color:#f19a9c}
+.pr-col small em.s{color:var(--pr-mut);font-weight:500}
+.pr-legend .tot{margin-left:auto;color:#cfe0e5}.pr-legend b{color:#fff;font-variant-numeric:tabular-nums}
+.pr-sd{gap:4px;max-height:250px;overflow:auto;padding-right:4px}
+.pr-sd .pr-hb{grid-template-columns:minmax(0,1.1fr) 1fr 54px 76px;cursor:default;padding:4px 6px}
+.pr-sd .pr-hb .l b{color:#fff;font-weight:700}
+.pr-sd .pr-hb>em{font-style:normal;text-align:right;font-size:12px;color:#b8cfd6;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* quadro "Ver tabela" (claro, como a planilha) */
+.pr-tmodal{position:fixed;inset:0;z-index:950;background:#0b1a11a6;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px}
+.pr-tbox{background:#f7faf8;border-radius:16px;box-shadow:0 30px 80px #0008;padding:18px 20px;max-width:calc(100vw - 48px);max-height:calc(100vh - 48px);display:flex;flex-direction:column;color:#14261d}
+.pr-tbox header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.pr-tbox header>div{flex:1}.pr-tbox h3{margin:0;font-size:17px;color:#0b2a1a}.pr-tbox header span{font-size:12.5px;color:#557265}
+.pr-tx{width:36px;height:36px;border-radius:10px;border:1px solid #c9dbd0;background:#fff;color:#0f3d27;font-size:22px;line-height:1;cursor:pointer}
+.pr-ptab{border:1px solid #b9cdc0;border-radius:8px;background:#fff;overflow:auto;min-height:0;width:max-content;max-width:100%;scrollbar-gutter:stable}
+.pr-ptab table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:0!important;width:auto;font-variant-numeric:tabular-nums}
+.pr-ptab table.t6{width:760px}.pr-ptab table.t3{width:440px}.pr-ptab table.t2{width:300px}
+.pr-ptab col{width:110px}.pr-ptab col.c-d{width:150px}.pr-ptab col.c-q{width:124px}.pr-ptab col.c-a{width:116px}.pr-ptab col.c-w{width:124px}
+.pr-ptab col.c-e{width:136px}.pr-ptab col.c-s{width:190px}.pr-ptab col.c-f{width:140px}
+.pr-ptab th,.pr-ptab td{height:28px;padding:0 10px!important;font-size:12.5px!important;line-height:28px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  border-right:1px solid #e1eae4!important;border-bottom:1px solid #e1eae4!important;border-top:0!important;vertical-align:middle}
+.pr-ptab th:last-child,.pr-ptab td:last-child{border-right:0!important}
+.pr-ptab th:first-child,.pr-ptab td:first-child{text-align:left}
+.pr-ptab th{position:sticky;top:0;z-index:2;height:34px;line-height:34px;background:#E8772E!important;color:#fff!important;font-size:12px!important;font-weight:700;
+  text-transform:none!important;letter-spacing:.1px;border-right-color:#f39a5e!important;border-bottom:0!important}
+.pr-ptab td{color:#14261d!important;background:#fff}
+.pr-ptab tbody tr:nth-child(even) td{background:#f6faf7}
+.pr-ptab tbody tr:hover td{background:#e9f7ee}
+.pr-ptab td.b{font-weight:700}
+.pr-ptab td sup{color:#b7791f;font-weight:800;margin-left:1px;line-height:0}
+.pr-ptab td .z{color:#b3c4ba}
+.pr-ptab tbody tr.venc td:first-child{background:#fdeaea!important;color:#b4232a!important}
+.pr-ptab tfoot td{position:sticky;bottom:0;z-index:2;background:#dcebe1!important;font-weight:800;border-top:1px solid #9fc2ad!important;border-bottom:0!important}
+.pr-ptab td.vazio{text-align:center;color:#6a8577;white-space:normal}
+.pr-prog-nota{margin:8px 2px 0;font-size:11.5px;color:#6a8577;line-height:1.55}
+@media (max-width:1500px){.pr-card.span2{grid-column:span 1}.pr-card header .pr-filt{order:3;margin-left:0;width:100%}.pr-card header .pr-filt .pr-mini{flex:1;min-width:0}}
+@media (max-width:1100px){.pr-card.span2{grid-column:auto}}
 .pr-colmenu{position:absolute;z-index:200;width:320px;max-height:420px;display:flex;flex-direction:column;background:#fff;border:1px solid #c9dbd0;border-radius:12px;box-shadow:0 18px 40px #0005;color:#14261d}
 .pr-colmenu header{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid #e3ece6}
 .pr-colmenu header b{flex:1;font-size:13.5px}

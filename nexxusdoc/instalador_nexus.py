@@ -32,6 +32,7 @@ FILES = (
     "budget_final_planilha.py",  # pagina Resultados, aba Apresentacao Final: planilha com os numeros
     "embarques.py",          # pagina Embarques: leitura da pasta Sua Area > Processos
     "proforma.py",           # pagina Embarques, aba Planilha proforma (planilha online + base da Ferramenta em DuckDB)
+    "jr286.py",              # pagina Embarques, licenciado JR 286 (CI e Packing List em PDF -> Excel e conferencia)
     "pgl_relatorios.py",     # pagina PGL, Relatorios da PGL (FUP por e-mail) e entrega na pagina Embarques
     "custos.py",             # pagina Custos (MIROs de debito posterior da PGL por processo; montagem do layout)
     "frete.py",              # Custos > Frete internacional (faturas da Asia Shipping e DMS conferidas pelo BID)

@@ -916,7 +916,12 @@ def _otr_num(v: Any) -> float | None:
 def otr_mesclar(hist: dict[str, list], linhas_planilha: list[dict[str, Any]], visto: str) -> int:
     """Junta um OTR ao HISTORICO (mesma regra do no 'OTR: montar' do n8n). hist[pedido|linha] = [BL, HAWB (aereo),
     numero da fatura, material, quantidade embarcada, peso bruto, visto (AAAAMMDDhhmmss do arquivo)]. O dado mais recente
-    vale; a linha que saiu do relatorio continua. Devolve quantas linhas a planilha tinha."""
+    vale; a linha que saiu do relatorio continua. Devolve quantas linhas a planilha tinha.
+    Indice 7 (26/11/2026): conteiner do maritimo (CONTR_HAWB_PRONBR quando o modal e VL); usado na planilha proforma
+    quando a Ferramenta e o BL nao trazem. Linhas antigas do historico tem so 7 campos.
+    Indices 8, 9 e 10 (30/11/2026): season (SEASON_CODE_YEAR), divisao Nike (DIVISION1: 10 Apparel, 20 Footwear,
+    30 Equipment) e preco FOB unitario em US$ (FOB_AMOUNT; quantidade x FOB = valor da fatura, conferido em 538 BLs),
+    para a programacao do CD e a visao por Season & Division dos Relatorios da PGL."""
     n = 0
     for r in linhas_planilha:
         bol, po = _otr_txt(r.get("BOL_MAWB")), _otr_txt(r.get("PURCHASE_ORDER_ID"))
@@ -926,10 +931,12 @@ def otr_mesclar(hist: dict[str, list], linhas_planilha: list[dict[str, Any]], vi
         ln = _otr_txt(r.get("PO_LINE_NUMBER")).lstrip("0")
         hawb = _otr_txt(r.get("CONTR_HAWB_PRONBR")) if _otr_txt(r.get("MODE_OF_TRANSPORT_CODE1")) not in ("VL", "") else ""
         k = f"{po}|{ln}"
+        cntr = _otr_txt(r.get("CONTR_HAWB_PRONBR")) if _otr_txt(r.get("MODE_OF_TRANSPORT_CODE1")) == "VL" else ""
         if k not in hist or str(visto) >= str(hist[k][6]):
             hist[k] = [chave_bl(bol), chave_bl(hawb) if hawb else "", _otr_txt(r.get("TCCI_BILLING_NUMBER")),
                        _otr_txt(r.get("MATERIAL")), _otr_num(r.get("TOTAL_SHIPPED_QUANTITY")), _otr_num(r.get("GROSS_WEIGHT1")),
-                       str(visto)]
+                       str(visto), cntr, _otr_txt(r.get("SEASON_CODE_YEAR")), _otr_txt(r.get("DIVISION1")),
+                       _otr_num(r.get("FOB_AMOUNT"))]
     return n
 
 

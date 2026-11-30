@@ -3,7 +3,8 @@
    inteira vira consulta online (busca, filtro por coluna, ordenação, colunas, Excel do que está na tela), com KPIs e
    gráficos que filtram a planilha ao clicar. Só consulta: o relatório é da PGL. */
 window.nexusPglRel = (() => {
-const S = {lista: null, tipo: '', dados: {}, cache: {}, root: null, f: null, anim: new Set(), sort: null, colsOff: {}, scrollTop: 0};
+const S = {lista: null, tipo: '', dados: {}, cache: {}, root: null, f: null, anim: new Set(), sort: null, colsOff: {}, scrollTop: 0,
+  fechada: (() => { try { return localStorage.getItem('nexus.pgl.rel.planilha.fechada') === '1'; } catch (e) { return false; } })()};  // planilha recolhida (pedido do usuário, 30/11/2026)
 const E = s => esc(s == null ? '' : String(s));
 const nf = (v, c = 0) => v == null || v === '' || Number.isNaN(+v) ? '-' : (+v).toLocaleString('pt-BR', {minimumFractionDigits: c, maximumFractionDigits: c});
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,6 +41,7 @@ const ICO = {
   clear: '<svg viewBox="0 0 24 24"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/><path d="m16.5 15.5 4 4m0-4-4 4"/></svg>',
   link: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>',
+  seta: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
 };
 
 /* ---------- dados ---------- */
@@ -142,8 +144,10 @@ function render() {
     <div class="pr-tabs-box"><span class="pr-tabs-lbl">Escolha o relatório</span><div class="pr-tabs" role="tablist" aria-label="Relatórios">${tabs}</div></div>
     <div class="pr-kpis" id="pr-kpis">${kpis(vis)}</div>
     <div class="pr-grid" id="pr-charts">${charts(vis)}</div>
-    <section class="pr-sheet-card">
-      <header class="pr-sheet-head"><div><h3>Planilha do relatório</h3><span>${E(meta.titulo || '')} · como veio da PGL${d.colunas.length !== (meta.colunas || d.colunas.length) ? ' (colunas de valor só para gestores)' : ''}</span></div>
+    ${S.tipo === 'fisia' ? '<div class="pr-grid pr-prog" id="pr-prog"></div>' : ''}
+    <section class="pr-sheet-card${S.fechada ? ' fechada' : ''}">
+      <header class="pr-sheet-head"><div class="pr-fold-t"><button type="button" class="pr-fold" id="pr-fold" aria-expanded="${S.fechada ? 'false' : 'true'}" title="${S.fechada ? 'Expandir a planilha' : 'Recolher a planilha'}">${ICO.seta}</button>
+          <div><h3>Planilha do relatório</h3><span>${E(meta.titulo || '')} · como veio da PGL${d.colunas.length !== (meta.colunas || d.colunas.length) ? ' (colunas de valor só para gestores)' : ''}${S.fechada ? ` · <b>recolhida</b>: ${nf(vis.length)} processos` : ''}</span></div></div>
         <div class="pr-tools">
           <label class="pr-search">${ICO.search}<input type="search" id="pr-q" placeholder="Buscar em todas as colunas…" value="${E(S.f.q)}"></label>
           <button type="button" class="pr-btn" id="pr-cols">${ICO.cols}Colunas</button>
@@ -159,6 +163,122 @@ function render() {
   bind();
   sheet(vis);
   animar();
+  if (S.tipo === 'fisia') prog();
+}
+
+/* ---------- Programação CD FISIA Extrema e visão por Season & Division (30/11/2026, pedido do usuário, para o time
+   contábil): processos ainda não entregues do relatório da Fisia; units do relatório, FOB em US$ pelo OTR da Nike.
+   O servidor soma (a tela e o Excel usam a mesma conta: /api/pgl/relatorios/fisia/programacao). ---------- */
+const PROG = {planta: '', modal: '', iniciativa: '', d: null, seq: 0};
+const MODAL_N = {MARITIMO: 'Marítimo', AEREO: 'Aéreo', RODOVIARIO: 'Rodoviário'};
+const progQ = () => new URLSearchParams({planta: PROG.planta, modal: PROG.modal, iniciativa: PROG.iniciativa}).toString();
+// Versão em GRÁFICOS (30/11/2026, pedido do usuário: as tabelas ficaram feias): uma linha da grade de gráficos, no mesmo
+// estilo e alinhamento dos outros (2 colunas + 1). Cada card tem "Ver tabela" (quadro com a tabela) e "Excel".
+const DIVC = {ap: ['Apparel', '#38bdf8'], fw: ['Footwear', '#3ee08f'], eq: ['Equipment', '#f4b740']};
+const curto = v => v >= 1e6 ? nf(v / 1e6, 2) + ' mi' : v >= 1e4 ? nf(v / 1e3, 0) + ' mil' : nf(v);
+async function prog() {
+  const el = S.root.querySelector('#pr-prog'); if (!el) return;
+  const seq = ++PROG.seq;
+  if (PROG.d) progHtml(el);  // redesenho da página: mostra a última na hora e confere de novo
+  else el.innerHTML = card('Programação CD FISIA Extrema', 'Montando…', '<div class="pr-none">Montando a programação do CD…</div>', 'span2') + card('Season & Division', '', '<div class="pr-none">…</div>');
+  try { const d = await api('/api/pgl/relatorios/fisia/programacao?' + progQ()); if (seq !== PROG.seq) return; PROG.d = d; }
+  catch (e) { el.innerHTML = card('Programação CD FISIA Extrema', '', `<div class="pr-none">${E(e.message)}</div>`, 'wide'); return; }
+  progHtml(el);
+}
+// semanas (segunda-feira) da data estimada de entrega: 1ª barra = atrasadas (antes desta semana), depois 7 semanas e "depois"
+function progSemanas(d) {
+  const h = hoje(), seg = iso => { const x = new Date(iso + 'T12:00:00Z'); return addDias(iso, -((x.getUTCDay() + 6) % 7)); };
+  const ini = seg(h), ult = addDias(ini, 6 * 7);
+  const bs = [{k: 'atr', l: 'Atrasadas', s: 'antes de ' + brd(ini).slice(0, 5)}];
+  for (let i = 0; i < 7; i++) { const k = addDias(ini, i * 7); bs.push({k, l: brd(k).slice(0, 5), s: i === 0 ? 'esta semana' : ''}); }
+  bs.push({k: 'dep', l: 'Depois', s: 'após ' + brd(addDias(ult, 6)).slice(0, 5)});
+  bs.forEach(b => Object.assign(b, {ap: 0, fw: 0, eq: 0, cntr: 0, n: 0, datas: []}));
+  const by = Object.fromEntries(bs.map(b => [b.k, b]));
+  d.programacao.forEach(x => {
+    const b = !x.data ? by.dep : x.data < ini ? by.atr : seg(x.data) > ult ? by.dep : by[seg(x.data)];
+    if (!b) return; b.ap += x.ap; b.fw += x.fw; b.eq += x.eq; b.cntr += x.cntr; b.n += x.processos.length; b.datas.push(x.data);
+  });
+  bs.forEach(b => { b.total = b.ap + b.fw + b.eq; });
+  return bs;
+}
+function progHtml(el) {
+  const d = PROG.d, t = d.totais;
+  const sel = (k, ops, nome = v => v, todos = 'Todos') => `<select class="pr-mini" data-pf="${k}" aria-label="${k}"><option value="">${todos}</option>${ops.map(v => `<option value="${E(v)}"${PROG[k] === v ? ' selected' : ''}>${E(nome(v))}</option>`).join('')}</select>`;
+  const ini = v => ({'IN-LINE': 'In-line', PROMO: 'Promo', AMOSTRAS: 'Amostras'})[v] || v;
+  const acoes = q => `<span class="pr-acts"><button type="button" class="pr-mbtn" data-ver="${q}">${ICO.cols}Ver tabela</button><button type="button" class="pr-mbtn" data-xls="1">${ICO.xls}Excel</button></span>`;
+  // 1) barras empilhadas por semana
+  const bs = progSemanas(d), max = Math.max(...bs.map(b => b.total), 1);
+  const cols = bs.map((b, i) => `<div class="pr-col pr-pcol${b.k === 'atr' ? ' atr' : ''}${i === 1 ? ' cur' : ''}" title="${E(`${b.l}${b.s ? ` (${b.s})` : ''}: ${nf(b.total)} units em ${nf(b.n)} processo(s), ${nf(b.cntr)} contêiner(es)\nApparel ${nf(b.ap)} · Footwear ${nf(b.fw)} · Equipment ${nf(b.eq)}`)}">
+      <b>${b.total ? curto(b.total) : ''}</b>
+      <div class="bars">${(() => { let base = 0; return ['eq', 'fw', 'ap'].map(k => { const hgt = b[k] / max * 100, s = `<i style="--k:${i};bottom:${base.toFixed(2)}%;height:${hgt.toFixed(2)}%;background:${DIVC[k][1]}"></i>`; base += hgt; return hgt ? s : ''; }).join(''); })()}</div>
+      <small>${E(b.l)}${b.cntr ? `<em>${nf(b.cntr)} cntr</em>` : b.s ? `<em class="s">${E(b.s)}</em>` : ''}</small></div>`).join('');
+  const c1 = `<div class="pr-cols pr-pcols">${cols}</div>
+    <div class="pr-legend">${Object.entries(DIVC).map(([k, [l, c]]) => `<span><i style="background:${c}"></i>${l} <b>${nf(t[k])}</b></span>`).join('')}<span class="tot">Total <b>${nf(t.total)}</b> units · <b>${nf(t.cntr)}</b> contêineres · ${nf(d.processos)} processos</span></div>`;
+  // 2) season & division
+  const segs = d.segmentos, smax = Math.max(...segs.map(s => s.units), 1);
+  const cor = n => (Object.values(DIVC).find(([l]) => l === n) || ['', '#8a9aa3'])[1];
+  const c2 = segs.length ? `<div class="pr-hbars pr-sd">${segs.map((s, k) => `<div class="pr-hb" style="--k:${k}" title="${E(`${s.season} ${s.divisao}: ${nf(s.units)} units em ${s.processos} processo(s)${s.fob != null ? ` · FOB US$ ${nf(s.fob, 2)}` : ''}${s.units_sem_fob ? ` · ${nf(s.units_sem_fob)} units sem FOB (fora do OTR)` : ''}`)}">
+      <span class="l"><b>${E(s.season)}</b> ${E(s.divisao)}</span><span class="b"><i style="width:${Math.max(2, s.units / smax * 100).toFixed(1)}%;background:${cor(s.divisao)}"></i></span>
+      <b>${curto(s.units)}</b>${d.valores ? `<em>${s.fob == null ? '-' : 'US$ ' + curto(s.fob)}</em>` : ''}</div>`).join('')}</div>
+    ${d.valores ? `<div class="pr-legend"><span class="tot">FOB total <b>US$ ${nf(t.fob || 0, 2)}</b>${d.sem_otr.processos ? ` · ${nf(d.sem_otr.processos)} processo(s) fora do OTR` : ''}</span></div>` : ''}` : '<div class="pr-none">Sem units nesses filtros.</div>';
+  const filtros = `<span class="pr-filt">${sel('planta', d.opcoes.planta, v => 'Planta ' + v, 'Todas as plantas')}${sel('modal', d.opcoes.modal, v => MODAL_N[v] || v, 'Todos os modais')}${sel('iniciativa', d.opcoes.iniciativa, ini, 'Todas as iniciativas')}</span>`;
+  el.innerHTML = `<section class="pr-card span2"><header><h3>Programação CD FISIA Extrema</h3>${filtros}${acoes('prog')}</header>
+      <p class="pr-sub">Units ainda não entregues no CD por semana da entrega estimada (previsão da PGL; sem ela, a chegada prevista)${d.fob_no_otr ? '' : ''}</p>${c1}</section>
+    <section class="pr-card"><header><h3>Season &amp; Division</h3>${acoes('seg')}</header><p class="pr-sub">Units ${d.valores ? 'e FOB em US$ (OTR da Nike) ' : ''}dos mesmos processos</p>${c2}
+      ${d.valores && !d.fob_no_otr ? '<p class="pr-more">O FOB aparece quando o fluxo "NexxusDoc - OTR Nike" atualizado ler o próximo OTR.</p>' : ''}</section>`;
+  el.querySelectorAll('[data-pf]').forEach(s => s.addEventListener('change', () => { PROG[s.dataset.pf] = s.value; prog(); }));
+  el.querySelectorAll('[data-xls]').forEach(b => b.addEventListener('click', progExcel));
+  el.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => progTabela(b.dataset.ver)));
+}
+// "Ver tabela": quadro com a tabela detalhada (por data, ou por season & division) e o download do Excel
+function progTabela(qual) {
+  const d = PROG.d, t = d.totais, h = hoje();
+  const z = v => v ? nf(v) : '<span class="z">-</span>';
+  let tit, tab;
+  if (qual === 'prog') {
+    tit = 'Programação CD FISIA Extrema';
+    tab = `<table class="t6"><colgroup><col class="c-d"><col class="c-q"><col class="c-a"><col class="c-w"><col class="c-e"><col></colgroup>
+      <thead><tr><th>Estimated Delivery</th><th>Qty. Containers</th><th>Apparel Units</th><th>Footwear Units</th><th>Equipment Units</th><th>Total Units</th></tr></thead>
+      <tbody>${d.programacao.map(x => { const v = x.data && x.data < h;
+        return `<tr class="${v ? 'venc' : ''}" title="${E(`${x.processos.length} processo(s)${x.chegada ? ' · data pela chegada prevista' : ''}: ${x.processos.slice(0, 14).join(', ')}${x.processos.length > 14 ? ` e mais ${x.processos.length - 14}` : ''}`)}">
+          <td>${x.data ? brd(x.data) : 'Sem data'}</td><td>${z(x.cntr)}</td><td>${z(x.ap)}</td><td>${z(x.fw)}</td><td>${z(x.eq)}</td><td class="b">${nf(x.total)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhum processo pendente.</td></tr>'}</tbody>
+      <tfoot><tr><td>Total</td><td>${nf(t.cntr)}</td><td>${nf(t.ap)}</td><td>${nf(t.fw)}</td><td>${nf(t.eq)}</td><td>${nf(t.total)}</td></tr></tfoot></table>`;
+  } else {
+    tit = 'Visão segmentada por Season & Division';
+    tab = `<table class="${d.valores ? 't3' : 't2'}"><colgroup><col class="c-s"><col>${d.valores ? '<col class="c-f">' : ''}</colgroup>
+      <thead><tr><th>Season & Division</th><th>Units</th>${d.valores ? '<th>FOB USD</th>' : ''}</tr></thead>
+      <tbody>${d.segmentos.map(s => `<tr title="${E(`${s.processos} processo(s)`)}"><td>${E(s.season)} ${E(s.divisao)}</td><td>${nf(s.units)}</td>${d.valores ? `<td>${s.fob == null ? '<span class="z">sem OTR</span>' : nf(s.fob, 2)}${s.fob != null && s.units_sem_fob ? '<sup>†</sup>' : ''}</td>` : ''}</tr>`).join('') || `<tr><td colspan="3" class="vazio">Sem units.</td></tr>`}</tbody>
+      <tfoot><tr><td>Total</td><td>${nf(t.total)}</td>${d.valores ? `<td>${t.fob == null ? '-' : nf(t.fob, 2)}</td>` : ''}</tr></tfoot></table>`;
+  }
+  const notas = qual === 'prog'
+    ? [`Estimated Delivery: previsão de entrega da PGL; sem ela (${d.por_chegada} de ${d.processos} processos), a chegada prevista. Datas em vermelho já passaram.`,
+       d.sem_units ? `${d.sem_units} processo(s) sem units nem contêiner (amostras sem quantidade) ficam fora.` : '']
+    : [d.sem_otr.processos ? `† FOB parcial: ${d.sem_otr.processos} processo(s) (${nf(d.sem_otr.units)} units) não estão no OTR da Nike.` : ''];
+  const filtro = [PROG.planta && 'Planta ' + PROG.planta, PROG.modal && (MODAL_N[PROG.modal] || PROG.modal), PROG.iniciativa].filter(Boolean).join(' · ') || 'Todas as plantas, modais e iniciativas';
+  document.getElementById('pr-tabmodal')?.remove();
+  const m = document.createElement('div'); m.id = 'pr-tabmodal'; m.className = 'pr-tmodal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', tit);
+  m.innerHTML = `<div class="pr-tbox"><header><div><h3>${E(tit)}</h3><span>${E(filtro)} · relatório de Follow Up FISIA</span></div>
+      <button type="button" class="pr-btn" data-xls="1">${ICO.xls}Baixar Excel</button><button type="button" class="pr-tx" aria-label="Fechar">×</button></header>
+    <div class="pr-ptab">${tab}</div>${notas.filter(Boolean).length ? `<p class="pr-prog-nota">${notas.filter(Boolean).map(E).join('<br>')}</p>` : ''}</div>`;
+  document.body.appendChild(m);
+  const fechar = () => { m.remove(); document.removeEventListener('keydown', esc_, true); };
+  const esc_ = e => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+  document.addEventListener('keydown', esc_, true);
+  m.addEventListener('mousedown', e => { if (e.target === m) fechar(); });
+  m.querySelector('.pr-tx').addEventListener('click', fechar);
+  m.querySelector('[data-xls]').addEventListener('click', progExcel);
+}
+async function progExcel(e) {
+  const btn = e.currentTarget, html = btn.innerHTML; btn.disabled = true; btn.innerHTML = `${ICO.xls}Gerando o Excel…`;
+  try {
+    const res = await fetch('/api/pgl/relatorios/fisia/programacao/excel?' + progQ(), {credentials: 'same-origin'});
+    if (!res.ok) { let m = 'Erro ' + res.status; try { m = (await res.json()).detail || m; } catch (x) { /* resposta sem JSON */ } throw new Error(m); }
+    const blob = await res.blob(), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'Programacao_CD_Fisia.xlsx';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    btn.innerHTML = `${ICO.xls}Excel baixado ✓`; setTimeout(() => { btn.innerHTML = html; }, 2200);
+  } catch (err) { toast(err.message); btn.innerHTML = html; }
+  finally { btn.disabled = false; }
 }
 function refresh() {
   const vis = filtrados();
@@ -372,6 +492,10 @@ function bind() {
   r0.querySelector('#pr-clear').addEventListener('click', () => { S.f = {tipo: S.tipo, q: '', fase: '', col: {}, chip: ''}; S.sort = null; S.scrollTop = 0; render(); });
   r0.querySelector('#pr-cols').addEventListener('click', e => colsMenu(e.currentTarget));
   r0.querySelector('#pr-xls').addEventListener('click', exportar);
+  r0.querySelector('#pr-fold').addEventListener('click', () => {
+    S.fechada = !S.fechada; try { localStorage.setItem('nexus.pgl.rel.planilha.fechada', S.fechada ? '1' : '0'); } catch (e) { /* sem armazenamento */ }
+    S.scrollTop = 0; render();
+  });
   r0.querySelector('#pr-charts').addEventListener('click', onChart);  // o quadro fica; só o conteúdo é refeito
 }
 // Clique num gráfico = filtro exato daquela coluna (clicar de novo desfaz)

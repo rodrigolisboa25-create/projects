@@ -1,0 +1,517 @@
+{
+  "name": "NexxusDoc - LI PGL",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 10,13,16 * * 1-5"
+            }
+          ]
+        }
+      },
+      "name": "LI: 10h30, 13h e 16h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "name = 'nexxusdoc_pgl_li_n8n.json' and 'CONFIGURE_ID' in parents and trashed = false"
+            },
+            {
+              "name": "corpora",
+              "value": "drive"
+            },
+            {
+              "name": "driveId",
+              "value": "0AFFPxJzHkValUk9PVA"
+            },
+            {
+              "name": "includeItemsFromAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "supportsAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name,modifiedTime)"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "name": "LI: achar estado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "try {\n\nconst f = $input.first().json.files || [];\nif (!f.length) throw new Error('Arquivo nexxusdoc_pgl_li_n8n.json nao encontrado em Sua Area > Nexxus > NexxusDoc.');\nreturn [{ json: { id: f[0].id } }];\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[LI: escolher estado] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+      },
+      "name": "LI: escolher estado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $json.id + '?alt=media&supportsAllDrives=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "name": "LI: baixar estado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "try {\n\nconst DE = 'from:admin@example.com newer_than:7d ';\nreturn [\n  {json: {tipo: 'li_fisia', arquivo: 'nexxusdoc_pgl_li_fisia.xlsx', assunto: 'RELATORIO ACOMPANHAMENTO LI - FISIA',\n          q: DE + 'subject:\"RELATORIO ACOMPANHAMENTO LI - FISIA\"'}},\n  {json: {tipo: 'li_zelus', arquivo: 'nexxusdoc_pgl_li_zelus.xlsx', assunto: 'Acompanhamento de LI/Fisia - Zelus',\n          q: DE + 'subject:\"Acompanhamento de LI/Fisia - Zelus\"'}},\n];\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[LI: buscas] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+      },
+      "name": "LI: buscas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "name": "LI: procurar e-mails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "try {\n\nconst est = $('LI: baixar estado').first().json || {};\nconst rels = est.relatorios || {};\nconst buscas = $('LI: buscas').all(), resp = $input.all();\nconst novos = [];\nbuscas.forEach((b, i) => {\n  const m = ((((resp[i] || {}).json) || {}).messages || [])[0];\n  if (!m) return;\n  if (m.id !== (rels[b.json.tipo] || {}).msg) novos.push({json: {tipo: b.json.tipo, arquivo: b.json.arquivo, assunto: b.json.assunto, msg: m.id}});\n});\nreturn novos.length ? novos : [{json: {dummy: true}}];\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[LI: novos] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+      },
+      "name": "LI: novos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b9face6d-ac4e-518e-93f8-9ca169b5fb7e",
+              "leftValue": "={{ $json.dummy ? 'nao' : 'sim' }}",
+              "rightValue": "sim",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "LI: tem relatório novo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ \"name = '\" + $json.arquivo + \"' and 'CONFIGURE_ID' in parents and trashed = false\" }}"
+            },
+            {
+              "name": "corpora",
+              "value": "drive"
+            },
+            {
+              "name": "driveId",
+              "value": "0AFFPxJzHkValUk9PVA"
+            },
+            {
+              "name": "includeItemsFromAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "supportsAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name,modifiedTime)"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "name": "LI: achar arquivo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "try {\n\nconst novos = $('LI: novos').all();\nreturn $input.all().map((it, i) => {\n  const f = ((it.json || {}).files || [])[0];\n  if (!f) throw new Error('Arquivo ' + novos[i].json.arquivo + ' nao encontrado em Sua Area > Nexxus > NexxusDoc.');\n  return {json: {...novos[i].json, id: f.id}};\n});\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[LI: com destino] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+      },
+      "name": "LI: com destino",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "messageId": "={{ $json.msg }}",
+        "simple": false,
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      },
+      "name": "LI: baixar e-mail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "try {\n\nconst dest = $('LI: com destino').all();\nreturn $input.all().map((it, i) => {\n  const d = {...dest[i].json}, bin = it.binary || {}, j = it.json || {};\n  const k = Object.keys(bin).find(k => /\\.xlsx?$/i.test(String(bin[k].fileName || '')));\n  if (!k) throw new Error('E-mail do relatorio de LI sem a planilha anexa (' + d.msg + ')');\n  const dt = j.date ? new Date(j.date) : new Date();\n  return {json: {...d, recebido_em: (isNaN(dt) ? new Date() : dt).toISOString().replace(/\\.\\d+Z$/, 'Z'),\n                 anexo: String(bin[k].fileName || ''), tamanho: Number(bin[k].fileSize || 0) || null},\n          binary: {data: {...bin[k], fileName: d.arquivo,\n                          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}}};\n});\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[LI: anexo] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+      },
+      "name": "LI: anexo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ 'https://www.googleapis.com/upload/drive/v3/files/' + $json.id + '?uploadType=media&supportsAllDrives=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "name": "LI: gravar planilha",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "try {\n\nconst est = JSON.parse(JSON.stringify($('LI: baixar estado').first().json || {}));\nconst seguro = n => { try { return $(n).all(); } catch (e) { return []; } };\nconst agora = new Date().toISOString().replace(/\\.\\d+Z$/, 'Z');\nest.versao = 1;\nest.relatorios = est.relatorios || {};\nconst guardados = seguro('LI: anexo'), gravados = seguro('LI: gravar planilha');\nlet n = 0;\nguardados.forEach((it, i) => {\n  const m = it.json || {}, up = (gravados[i] || {}).json || {};\n  if (!m.tipo || !up.id) return;\n  est.relatorios[m.tipo] = {msg: m.msg, assunto: m.assunto, recebido_em: m.recebido_em, anexo: m.anexo, arquivo: m.arquivo,\n                            tamanho: m.tamanho, gravado_em: agora};\n  n++;\n});\nest.ultima_execucao = agora;\nest.ultima_rodada = {em: agora, gravados: n};\nreturn [{json: {id: $('LI: escolher estado').first().json.id, conteudo: JSON.stringify(est)}}];\n\n} catch (erro) {\n  const m = erro && erro.message ? erro.message : (typeof erro === 'string' ? erro : JSON.stringify(erro));\n  throw new Error('[LI: montar estado] ' + m + (erro && erro.stack ? ' | ' + String(erro.stack).split('\\n').slice(0, 4).join(' / ') : ''));\n}"
+      },
+      "name": "LI: montar estado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.googleapis.com/upload/drive/v3/files/' + $json.id + '?uploadType=media&supportsAllDrives=true' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {},
+        "method": "PATCH",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.conteudo }}"
+      },
+      "name": "LI: gravar estado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "LI: 10h30, 13h e 16h": {
+      "main": [
+        [
+          {
+            "node": "LI: achar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: achar estado": {
+      "main": [
+        [
+          {
+            "node": "LI: escolher estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: escolher estado": {
+      "main": [
+        [
+          {
+            "node": "LI: baixar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: baixar estado": {
+      "main": [
+        [
+          {
+            "node": "LI: buscas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: buscas": {
+      "main": [
+        [
+          {
+            "node": "LI: procurar e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: procurar e-mails": {
+      "main": [
+        [
+          {
+            "node": "LI: novos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: novos": {
+      "main": [
+        [
+          {
+            "node": "LI: tem relatório novo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: achar arquivo": {
+      "main": [
+        [
+          {
+            "node": "LI: com destino",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: com destino": {
+      "main": [
+        [
+          {
+            "node": "LI: baixar e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: baixar e-mail": {
+      "main": [
+        [
+          {
+            "node": "LI: anexo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: anexo": {
+      "main": [
+        [
+          {
+            "node": "LI: gravar planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: gravar planilha": {
+      "main": [
+        [
+          {
+            "node": "LI: montar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: montar estado": {
+      "main": [
+        [
+          {
+            "node": "LI: gravar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: tem relatório novo?": {
+      "main": [
+        [
+          {
+            "node": "LI: achar arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LI: montar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "America/Sao_Paulo",
+    "executionTimeout": 1800
+  }
+}

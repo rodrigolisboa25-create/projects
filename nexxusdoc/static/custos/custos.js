@@ -302,7 +302,8 @@ async function ficha(chave) {
   const fact = (k, v) => v != null && v !== '' ? `<div><small>${E(k)}</small><b>${E(v)}</b></div>` : '';
   const gs = (d.grupos || []).filter(g => l.grupos[g.k] > 0);
   const tot = l.total || 1;
-  const datas = [['Embarque', f.embarque], ['Chegada', l.chegada], ['Registro da DI', l.registro_di], ['MIRO de impostos', l.data_impostos], ['Desembaraço', l.desembaraco], ['Entrega no CD', l.entrega], ['MIRO de despesas', l.data_despesas]].filter(x => x[1]);  // ordem das etapas (datas como vieram do FUP)
+  const datas = [['Embarque', f.embarque], ['Chegada', l.chegada], ['Registro da DI', l.registro_di], ['MIRO de impostos', l.data_impostos], ['Desembaraço', l.desembaraco], ['Entrega no CD', l.entrega], ['MIRO de despesas', l.data_despesas]].filter(x => x[1])
+    .sort((a, b) => String(a[1]).slice(0, 10).localeCompare(String(b[1]).slice(0, 10)));  // ordem pelas datas (26/11/2026); no mesmo dia, a das etapas
   const rat = d.rateio;
   box.querySelector('.cu-drawer').innerHTML = `<header><div><div class="eyebrow">${E(l.op || 'Processo')}${l.modal ? ' · ' + E(l.modal) : ''}</div><h2>${E(l.wfadim || l.ref)}</h2><div>${pill(l.status)}${l.reemitido ? ' <span class="cu-tag">layout reemitido pela PGL</span>' : ''}</div></div>
       <button class="cu-x" type="button" aria-label="Fechar">×</button></header>

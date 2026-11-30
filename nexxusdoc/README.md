@@ -158,21 +158,27 @@ O aprovador deve ser um owner ou administrador ativo. O modo obrigatório ou opc
 
 | Página | O que a pessoa encontra |
 | --- | --- |
-| **Visão geral** | Globo interativo dos embarques, atalhos e acesso ao REF. DOCS, o universo visual dos procedimentos. |
+| **Visão geral** | Globo interativo dos embarques, REF. DOCS e Radar semanal de inteligência logística. |
 | **Chat Nexxus** | Criar procedimento, enviar/revisar documento existente e fazer consultas gerais com fontes. |
 | **Documentos** | Biblioteca, versões, PDFs, aprovação, lista mestra e Fluxo As Is. |
 | **Automação** | Oportunidades por processo, matriz impacto × esforço, consultas autorizadas ao BigQuery, análise técnica das transações SAP e exportação. |
 | **Query Console** | Procedimentos, biblioteca de consultas, perguntas em linguagem natural e catálogo de tabelas e colunas. O master pode editar SQL, simular custo e executar leitura autorizada. |
 | **Levantamento** | Pontos, participantes e oportunidades registrados nas reuniões de entendimento, conforme os dados disponíveis. |
-| **Embarques** | Acompanhamento documental, resumos, checklist, proforma e vínculos entre embarques e processos. |
+| **Embarques** | Acompanhamento documental, licenças de importação, checklist, proforma e conversão de CI/packing list em Excel para processos JR 286. |
 | **Custos** | Custos por processo e validação de frete internacional, incluindo regras de faturas e encargos. |
-| **PGL** | Catálogo de processos do prestador, documentos, desempenho e relatórios operacionais. |
+| **PGL** | Catálogo de processos, desempenho, relatórios operacionais e gráficos da programação do CD. |
 | **Budget** | Premissas, cenários, resultados, edição e saída do orçamento final, conforme permissão. |
 | **Configurações** | Perfil, notificações, áreas, acessos, aprovação, saúde do sistema e instalador, conforme o perfil. |
 
 O REF. DOCS abre como uma visualização na Visão geral. O fluxo de aprovação é acessado a partir dos documentos; alguns recursos aparecem somente para perfis autorizados. O catálogo PGL e as visualizações da jornada dependem dos dados específicos da implantação.
 
 ### 🧭 Novidades desde a publicação anterior
+
+- **Radar semanal:** reúne notícias, indicadores de frete e câmbio, condições do tempo e contexto dos embarques. O boletim e os dados diários são gerados fora desta cópia pública; a interface apenas os lê.
+- **Licenças de importação:** Embarques apresenta número, situação e datas das LIs por pedido, com exportação para Excel. A proforma aproveita o relatório atualizado do prestador quando disponível.
+- **JR 286:** leitura e conferência de commercial invoice, packing list e planilha resumo por pedido, com avisos de divergência e conversão para Excel. A conferência no SAP continua com a equipe.
+- **Relatórios PGL:** novos gráficos de programação do CD e recortes de produto, com tabela recolhível e exportação.
+- **Globo:** ajustes na visualização e na identidade de Inteligência Logística.
 
 - **Embarques e proforma:** o módulo organiza documentos e resumos por embarque, oferece checklist e prepara a planilha de proforma. Os índices e documentos reais permanecem na base privada.
 - **Custos e frete:** acompanha valores por processo, compara faturas com regras contratuais e trata conferências de MIRO e OTR. Tarifas e históricos operacionais precisam ser fornecidos pela implantação.
@@ -191,6 +197,7 @@ A antiga página de **Auditoria** foi retirada da navegação nesta versão. O c
 | [`budget_engine.py`](budget_engine.py) | Motor de orçamento e importação/exportação. |
 | [`budget_final.py`](budget_final.py) e [`budget_resultados.py`](budget_resultados.py) | Fechamento de cenários, resultados e saídas do orçamento. |
 | [`embarques.py`](embarques.py), [`proforma.py`](proforma.py) | Documentos de embarques e proforma. |
+| [`jr286.py`](jr286.py) | Leitura de CI e packing list, conferência e exportação dos processos JR 286. |
 | [`custos.py`](custos.py), [`frete.py`](frete.py), [`pgl_relatorios.py`](pgl_relatorios.py) | Custos, validação de frete e relatórios PGL. |
 | [`questionnaire.json`](questionnaire.json) | Roteiro estruturado de perguntas. |
 | [`workflows/`](workflows/) | Workflow n8n, prompt e instruções. |
@@ -199,7 +206,7 @@ A antiga página de **Auditoria** foi retirada da navegação nesta versão. O c
 | [`modelos_referencias_por_area.json`](modelos_referencias_por_area.json) | Modelos de referência iniciais. |
 | [`tools/build_manuais.py`](tools/build_manuais.py) | Geração de catálogo a partir de manifesto privado configurável. |
 | [`tools/build_bigquery_conhecimento.py`](tools/build_bigquery_conhecimento.py) | Monta contexto do agente a partir de fontes externas autorizadas e manifesto privado. |
-| [`workflows/`](workflows/) | Também inclui fluxos desativados e sanitizados de embarques, custos, frete e OTR, além do legado de auditoria. |
+| [`workflows/`](workflows/) | Também inclui fluxos desativados e sanitizados de embarques, custos, frete, OTR e licenças PGL, além do legado de auditoria. |
 
 ## 📁 Estrutura
 
